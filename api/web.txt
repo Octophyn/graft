@@ -1,0 +1,605 @@
+pkg github.com/Octophyn/graft/web
+const CodeOK = "OK"
+const CursorParam = "cursor"
+const DocsPath = "/_graft/docs"
+const LimitParam = "limit"
+const OpenAPIVersion = "3.0.3"
+const PageParam = "page"
+const SchemaVersion = "graft.api/v1"
+const SizeParam = "size"
+const StatusFailure = "failure"
+const StatusSuccess = "success"
+const TenantDefault TenantMode
+const TenantNone TenantMode
+const TenantOptional TenantMode
+const TenantRequired TenantMode
+field Accepted.Body T
+field Accepted.Msg string
+field Accepted.StatusURL string
+field Access.Auth *AuthSpec
+field Access.Endpoint string
+field Access.Public bool
+field Access.Tenant TenantMode
+field AppDoc.Description string `json:"description,omitempty"`
+field AppDoc.Name string `json:"name"`
+field AppDoc.Profile string `json:"profile,omitempty"`
+field AppDoc.Title string `json:"title,omitempty"`
+field AppDoc.Version string `json:"version"`
+field AuthSpec.Roles []string `json:"roles,omitempty"`
+field AuthSpec.RolesAny []string `json:"roles_any,omitempty"`
+field AuthSpec.Scopes []string `json:"scopes,omitempty"`
+field AuthSpec.ScopesAny []string `json:"scopes_any,omitempty"`
+field AuthSpec.Sources []string `json:"sources,omitempty"`
+field BehaviourDoc.BodyLimit int64 `json:"body_limit,omitempty"`
+field BehaviourDoc.Idempotent bool `json:"idempotent,omitempty"`
+field BehaviourDoc.Timeout string `json:"timeout,omitempty"`
+field Body.Value T
+field BodyDoc.ContentType string `json:"content_type"`
+field BodyDoc.Fields []FieldDoc `json:"fields,omitempty"`
+field BodyDoc.Type string `json:"type"`
+field CSV.Filename string
+field CSV.Header []string
+field CSV.Rows [][]string
+field CSVStream.Filename string
+field CSVStream.Header []string
+field CSVStream.Rows iter.Seq2[[]string, error]
+field Config.AccessLog bool `default:"true"`
+field Config.Compression bool `default:"false"`
+field Config.ContextPath string
+field Config.Disabled bool `default:"false"`
+field Config.DocsSite DocsConfig `config:"docs"`
+field Config.Host string `default:""`
+field Config.IdleTimeout time.Duration `default:"120s" validate:"min=1ms"`
+field Config.MaxBodyBytes int64 `default:"1048576" validate:"min=1"`
+field Config.MaxHeaderBytes int `default:"1048576" validate:"min=1024"`
+field Config.Port int `default:"8080" validate:"min=0,max=65535"`
+field Config.ReadHeaderTimeout time.Duration `default:"5s" validate:"min=1ms"`
+field Config.ReadTimeout time.Duration `default:"30s" validate:"min=1ms"`
+field Config.RequestTimeout time.Duration `default:"30s" validate:"min=0"`
+field Config.ShutdownDelay time.Duration `default:"0s"`
+field Config.WriteTimeout time.Duration `default:"30s" validate:"min=1ms"`
+field Cookie.Set bool
+field Cookie.Value T
+field Created.Body T
+field Created.Location string
+field Created.Msg string
+field CursorPage.HasMore bool `json:"has_more"`
+field CursorPage.Items []T `json:"items"`
+field CursorPage.NextCursor string `json:"next_cursor,omitempty"`
+field CursorPage.PrevCursor string `json:"prev_cursor,omitempty"`
+field CursorQuery.After string
+field CursorQuery.Limit int
+field Decorated.Body T
+field Decorated.Cookies []*http.Cookie
+field Decorated.Header http.Header
+field Deprecation.Replacement string `json:"replacement,omitempty"`
+field Deprecation.Since string `json:"since,omitempty"`
+field Deprecation.Sunset string `json:"sunset,omitempty"`
+field Descriptor.App AppDoc `json:"app"`
+field Descriptor.Endpoints []EndpointDoc `json:"endpoints"`
+field Descriptor.Errors []ErrorDoc `json:"errors"`
+field Descriptor.Schema string `json:"schema"`
+field Descriptor.Servers []string `json:"servers,omitempty"`
+field Descriptor.Tags []TagDoc `json:"tags,omitempty"`
+field Descriptor.Types map[string]*TypeDoc `json:"types"`
+field DocsConfig.Collection bool `default:"true"`
+field DocsConfig.CollectionName string `config:"collection_name"`
+field DocsConfig.Description string
+field DocsConfig.Enabled bool `default:"false"`
+field DocsConfig.Secure DocsSecure
+field DocsConfig.Servers []string
+field DocsConfig.Title string
+field DocsConfig.TryIt bool `config:"try_it" default:"false"`
+field DocsEndpoint.Deprecated bool
+field DocsEndpoint.Description string
+field DocsEndpoint.Hidden bool
+field DocsEndpoint.Summary string
+field DocsEndpoint.Tags []string
+field DocsMeta.Description string
+field DocsMeta.Endpoints map[string]DocsEndpoint
+field DocsMeta.Servers []string
+field DocsMeta.Tags []TagDoc
+field DocsMeta.Title string
+field DocsSecure.Accounts []string `secret:"true"`
+field DocsSecure.Enabled bool `default:"false"`
+field DocsSecure.SessionSecret string `config:"session_secret" secret:"true"`
+field DocsSecure.SessionTTL time.Duration `config:"session_ttl" default:"8h" validate:"min=1m"`
+field Endpoint.Auth *AuthSpec
+field Endpoint.Deprecated *Deprecation
+field Endpoint.Description string
+field Endpoint.Fails []*errs.Error
+field Endpoint.Hidden bool
+field Endpoint.Idempotent bool
+field Endpoint.MaxBodyBytes int64
+field Endpoint.Middleware []Middleware
+field Endpoint.Name string
+field Endpoint.Public bool
+field Endpoint.Responses []Response
+field Endpoint.Run func(ctx context.Context, in Req) (Res, error)
+field Endpoint.Since string
+field Endpoint.Status int
+field Endpoint.StrictJSON bool
+field Endpoint.Summary string
+field Endpoint.Tags []string
+field Endpoint.Tenant TenantMode
+field Endpoint.Timeout time.Duration
+field EndpointDoc.Auth *AuthSpec `json:"auth,omitempty"`
+field EndpointDoc.Behaviour *BehaviourDoc `json:"behaviour,omitempty"`
+field EndpointDoc.Body *BodyDoc `json:"body,omitempty"`
+field EndpointDoc.Deprecated *Deprecation `json:"deprecated,omitempty"`
+field EndpointDoc.Description string `json:"description,omitempty"`
+field EndpointDoc.Errors []string `json:"errors,omitempty"`
+field EndpointDoc.Generated bool `json:"generated,omitempty"`
+field EndpointDoc.Method string `json:"method"`
+field EndpointDoc.Name string `json:"name,omitempty"`
+field EndpointDoc.Params []FieldDoc `json:"params,omitempty"`
+field EndpointDoc.Path string `json:"path"`
+field EndpointDoc.Public bool `json:"public,omitempty"`
+field EndpointDoc.RequestType string `json:"request_type,omitempty"`
+field EndpointDoc.Responses []ResponseDoc `json:"responses"`
+field EndpointDoc.Since string `json:"since,omitempty"`
+field EndpointDoc.Stream *StreamDoc `json:"stream,omitempty"`
+field EndpointDoc.Summary string `json:"summary,omitempty"`
+field EndpointDoc.Tags []string `json:"tags,omitempty"`
+field EndpointDoc.Tenant string `json:"tenant,omitempty"`
+field EndpointDoc.Version string `json:"version,omitempty"`
+field Envelope.Code string `json:"code"`
+field Envelope.Data T `json:"data"`
+field Envelope.Msg string `json:"msg"`
+field Envelope.RequestID string `json:"request_id"`
+field Envelope.Status string `json:"status"`
+field Envelope.TraceID string `json:"trace_id"`
+field ErrorDoc.Code string `json:"code"`
+field ErrorDoc.Endpoints []string `json:"endpoints,omitempty"`
+field ErrorDoc.Message string `json:"message,omitempty"`
+field ErrorDoc.Retryable bool `json:"retryable,omitempty"`
+field ErrorDoc.Standard bool `json:"standard,omitempty"`
+field ErrorDoc.Status int `json:"status"`
+field FieldDoc.Default string `json:"default,omitempty"`
+field FieldDoc.Doc string `json:"doc,omitempty"`
+field FieldDoc.Enum []string `json:"enum,omitempty"`
+field FieldDoc.Example string `json:"example,omitempty"`
+field FieldDoc.In string `json:"in,omitempty"`
+field FieldDoc.Name string `json:"name"`
+field FieldDoc.Nullable bool `json:"nullable,omitempty"`
+field FieldDoc.Required bool `json:"required,omitempty"`
+field FieldDoc.Rules []string `json:"rules,omitempty"`
+field FieldDoc.Type string `json:"type"`
+field File.Content io.ReadSeeker
+field File.ContentType string
+field File.ETag string
+field File.Inline bool
+field File.ModTime time.Time
+field File.Name string
+field File.Path string
+field Form.Value T
+field Header.Set bool
+field Header.Value T
+field NoContent.Msg string
+field OffsetPage.Items []T `json:"items"`
+field OffsetPage.Page int `json:"page"`
+field OffsetPage.Size int `json:"size"`
+field OffsetPage.Total int64 `json:"total"`
+field OffsetPage.TotalPages int `json:"total_pages"`
+field OffsetQuery.Page int
+field OffsetQuery.Size int
+field PageSpec.DefaultSize int
+field PageSpec.MaxSize int
+field Path.Value T
+field Query.Set bool
+field Query.Value T
+field Raw.Body []byte
+field Raw.ContentType string
+field Raw.Status int
+field Redirect.Status int
+field Redirect.URL string
+field RedirectData.Location string `json:"location"`
+field Response.Description string
+field Response.Status int
+field Response.Type reflect.Type
+field ResponseDoc.ContentType string `json:"content_type,omitempty"`
+field ResponseDoc.Description string `json:"description,omitempty"`
+field ResponseDoc.Kind string `json:"kind"`
+field ResponseDoc.Status int `json:"status"`
+field ResponseDoc.Type string `json:"type,omitempty"`
+field ResponseInfo.ContentType string
+field ResponseInfo.Description string
+field ResponseInfo.Status int
+field ResponseInfo.Type reflect.Type
+field ResponseMeta.Body any
+field ResponseMeta.Header http.Header
+field ResponseMeta.Msg string
+field ResponseMeta.Status int
+field SSEEndpoint.Auth *AuthSpec
+field SSEEndpoint.Deprecated *Deprecation
+field SSEEndpoint.Description string
+field SSEEndpoint.EventID func(Event) string
+field SSEEndpoint.EventName func(Event) string
+field SSEEndpoint.Fails []*errs.Error
+field SSEEndpoint.Heartbeat time.Duration
+field SSEEndpoint.Hidden bool
+field SSEEndpoint.MaxConnections int
+field SSEEndpoint.Middleware []Middleware
+field SSEEndpoint.Name string
+field SSEEndpoint.Open func(ctx context.Context, in Req) error
+field SSEEndpoint.Public bool
+field SSEEndpoint.Responses []Response
+field SSEEndpoint.Retry time.Duration
+field SSEEndpoint.Run func(ctx context.Context, in Req, send func(Event) error) error
+field SSEEndpoint.Since string
+field SSEEndpoint.Summary string
+field SSEEndpoint.Tags []string
+field SSEEndpoint.WriteTimeout time.Duration
+field SortKey.Desc bool
+field SortKey.Field string
+field Stream.Body io.Reader
+field Stream.ContentType string
+field Stream.Status int
+field StreamDoc.Event string `json:"event,omitempty"`
+field StreamDoc.Kind string `json:"kind"`
+field StreamDoc.Receive string `json:"receive,omitempty"`
+field StreamDoc.Send string `json:"send,omitempty"`
+field TagDoc.Description string `json:"description,omitempty"`
+field TagDoc.Name string `json:"name"`
+field TypeDoc.Doc string `json:"doc,omitempty"`
+field TypeDoc.Fields []FieldDoc `json:"fields"`
+field TypeDoc.Go string `json:"go"`
+field TypeDoc.Name string `json:"name"`
+field Violation.Field string `json:"field"`
+field Violation.In string `json:"in"`
+field Violation.Message string `json:"message"`
+field Violation.Rule string `json:"rule,omitempty"`
+field WSClose.Code int
+field WSClose.Reason string
+field WSEndpoint.Auth *AuthSpec
+field WSEndpoint.Deprecated *Deprecation
+field WSEndpoint.Description string
+field WSEndpoint.Fails []*errs.Error
+field WSEndpoint.Hidden bool
+field WSEndpoint.MaxConnections int
+field WSEndpoint.MaxMessageBytes int64
+field WSEndpoint.Middleware []Middleware
+field WSEndpoint.Name string
+field WSEndpoint.Origins []string
+field WSEndpoint.PingInterval time.Duration
+field WSEndpoint.Public bool
+field WSEndpoint.Responses []Response
+field WSEndpoint.Run func(ctx context.Context, in Req, c *WSConn[In, Out]) error
+field WSEndpoint.Since string
+field WSEndpoint.StrictJSON bool
+field WSEndpoint.Subprotocols []string
+field WSEndpoint.Summary string
+field WSEndpoint.Tags []string
+field WSEndpoint.WriteTimeout time.Duration
+field WithStatus.Body T
+field WithStatus.Msg string
+field WithStatus.Status int
+field XML.Body T
+func AccessLog(log *slog.Logger) Middleware
+func AnyRoles(r ...string) *AuthSpec
+func AnyScopes(s ...string) *AuthSpec
+func Auth(a *AuthSpec) EndpointOption
+func Authenticated() *AuthSpec
+func BodyLimit(max int64) Middleware
+func BuildOpenAPI(d *Descriptor, cfg Config) map[string]any
+func Cached[T any](res T, maxAge time.Duration, etag string) Decorated[T]
+func Compress(opts ...CompressOption) Middleware
+func CompressLevel(level int) CompressOption
+func CompressMinBytes(n int) CompressOption
+func CompressTypes(f func(mediaType string) bool) CompressOption
+func CookieParam[T any](p *Cookie[T]) *Rules[T]
+func DefaultConfig() Config
+func Delete[Req, Res any](r *Router, path string, e Endpoint[Req, Res])
+func Deprecated(d Deprecation) EndpointOption
+func Description(s string) EndpointOption
+func EnvelopeErrors(h http.Handler) http.Handler
+func Fails(e ...*errs.Error) EndpointOption
+func Field[T any](p *T) *Rules[T]
+func Found(url string) Redirect
+func Get[Req, Res any](r *Router, path string, e Endpoint[Req, Res])
+func GroupAuth(a *AuthSpec) GroupOption
+func GroupDeprecated(d Deprecation) GroupOption
+func GroupFails(e ...*errs.Error) GroupOption
+func GroupName(prefix string) GroupOption
+func GroupTags(tags ...string) GroupOption
+func GroupUse(mw ...Middleware) GroupOption
+func Handle[Req, Res any](run func(ctx context.Context, in Req) (Res, error), opts ...EndpointOption) Endpoint[Req, Res]
+func HeaderParam[T any](p *Header[T]) *Rules[T]
+func Hidden() EndpointOption
+func Idempotent() EndpointOption
+func IsWSMessageProblem(err error) bool
+func Module() graft.Module
+func MovedPermanently(url string) Redirect
+func Name(s string) EndpointOption
+func NewCursor(after string, limit int, spec ...PageSpec) CursorQuery
+func NewCursorCodec(secret []byte) *CursorCodec
+func NewCursorPage[T any](rows []T, q CursorQuery, cursorOf func(last T) (string, error)) (CursorPage[T], error)
+func NewOffset(page, size int, spec ...PageSpec) OffsetQuery
+func NewOffsetPage[T any](items []T, q OffsetQuery, total int64) OffsetPage[T]
+func NewRouter() *Router
+func Patch[Req, Res any](r *Router, path string, e Endpoint[Req, Res])
+func PathParam[T any](p *Path[T]) *Rules[T]
+func PermanentRedirect(url string) Redirect
+func Post[Req, Res any](r *Router, path string, e Endpoint[Req, Res])
+func Public() EndpointOption
+func Put[Req, Res any](r *Router, path string, e Endpoint[Req, Res])
+func QueryParam[T any](p *Query[T]) *Rules[T]
+func Recover(log *slog.Logger) Middleware
+func RequestID() Middleware
+func Resp[T any](status int, description string) Response
+func Responses(r ...Response) EndpointOption
+func Roles(r ...string) *AuthSpec
+func Routes(prefix string, fn any, opts ...GroupOption) graft.Item
+func SSE[Req, Event any](r *Router, path string, e SSEEndpoint[Req, Event])
+func Scopes(s ...string) *AuthSpec
+func SecureHeaders() Middleware
+func SeeOther(url string) Redirect
+func Since(version string) EndpointOption
+func SortKeys(s string, allowed ...string) ([]SortKey, error)
+func StaticDocsHTML(descriptor []byte) ([]byte, error)
+func Status(code int) EndpointOption
+func StrictJSON() EndpointOption
+func Summary(s string) EndpointOption
+func Tags(tags ...string) EndpointOption
+func TemporaryRedirect(url string) Redirect
+func Tenant(mode TenantMode) EndpointOption
+func Timeout(d time.Duration) EndpointOption
+func TraceExcept(paths ...string) TracingOption
+func Tracing(opts ...TracingOption) Middleware
+func Use(mw ...Middleware) EndpointOption
+func Via(sources ...string) *AuthSpec
+func WebSocket[Req, In, Out any](r *Router, path string, e WSEndpoint[Req, In, Out])
+func WithCookie[T any](res T, c *http.Cookie) Decorated[T]
+func WithHeaders[T any](res T, kv ...string) Decorated[T]
+func WriteData(w http.ResponseWriter, r *http.Request, status int, data any)
+func WriteEnvelope(w http.ResponseWriter, r *http.Request, httpStatus int, e Envelope[any])
+func WriteError(w http.ResponseWriter, r *http.Request, err error)
+imethod Describer.ResponseDocs() []ResponseInfo
+imethod Encoder.Encode(w io.Writer, v any) error
+imethod Guard.Authorize(r *http.Request, a Access) (*http.Request, error)
+imethod Responder.Respond(w http.ResponseWriter, r *http.Request) error
+iunexported Decl
+method (*AuthSpec) AndRoles(r ...string) *AuthSpec
+method (*AuthSpec) AndScopes(s ...string) *AuthSpec
+method (*AuthSpec) AnyRoles(r ...string) *AuthSpec
+method (*AuthSpec) AnyScopes(s ...string) *AuthSpec
+method (*AuthSpec) Problems() []string
+method (*AuthSpec) String() string
+method (*AuthSpec) Via(sources ...string) *AuthSpec
+method (*CursorCodec) Decode(token string, v any) (ok bool, err error)
+method (*CursorCodec) Encode(v any) (string, error)
+method (*Docs) Artifacts() (map[string][]byte, error)
+method (*Docs) Descriptor() *Descriptor
+method (*Docs) Meta(m DocsMeta)
+method (*Docs) Start(context.Context) error
+method (*Part) ContentType() string
+method (*Part) DetectedContentType() (string, error)
+method (*Part) FileName() string
+method (*Part) FormName() string
+method (*Part) Header() textproto.MIMEHeader
+method (*Part) IsFile() bool
+method (*Part) Read(b []byte) (int, error)
+method (*Part) Value(max int64) (string, error)
+method (*Router) Authenticates() bool
+method (*Router) Closing() <-chan struct{}
+method (*Router) Describe(app AppDoc, cfg Config) *Descriptor
+method (*Router) EnforceSunset()
+method (*Router) Group(prefix string, mw ...Middleware) *Router
+method (*Router) Guard() Guard
+method (*Router) Handler() http.Handler
+method (*Router) RegisterEncoder(mediaType string, e Encoder)
+method (*Router) Routes() []Route
+method (*Router) Scope(prefix string, opts ...GroupOption) *Router
+method (*Router) ServeHTTP(w http.ResponseWriter, req *http.Request)
+method (*Router) SetGuard(g Guard)
+method (*Router) Use(mw ...Middleware)
+method (*Router) UseErrorMapper(m ErrorMapper)
+method (*Router) UseFilter(f ResponseFilter)
+method (*Router) Version(version string, opts ...GroupOption) *Router
+method (*Router) WrapGuard(wrap func(inner Guard) Guard)
+method (*Rules[T]) Default(v T) *Rules[T]
+method (*Rules[T]) Doc(text string) *Rules[T]
+method (*Rules[T]) Email() *Rules[T]
+method (*Rules[T]) Example(v T) *Rules[T]
+method (*Rules[T]) Len(n int) *Rules[T]
+method (*Rules[T]) Max(v T) *Rules[T]
+method (*Rules[T]) MaxLen(n int) *Rules[T]
+method (*Rules[T]) Min(v T) *Rules[T]
+method (*Rules[T]) MinLen(n int) *Rules[T]
+method (*Rules[T]) Name(wire string) *Rules[T]
+method (*Rules[T]) OneOf(values ...T) *Rules[T]
+method (*Rules[T]) Range(lo, hi T) *Rules[T]
+method (*Rules[T]) Required() *Rules[T]
+method (*Rules[T]) URL() *Rules[T]
+method (*Rules[T]) UUID() *Rules[T]
+method (*Server) Addr() string
+method (*Server) Start(ctx context.Context) error
+method (*Server) Stop(ctx context.Context) error
+method (*WSConn[In, Out]) Close(code int, reason string) error
+method (*WSConn[In, Out]) Recv(ctx context.Context) (In, error)
+method (*WSConn[In, Out]) RemoteAddr() net.Addr
+method (*WSConn[In, Out]) Send(ctx context.Context, out Out) error
+method (*WSConn[In, Out]) SendError(ctx context.Context, err error) error
+method (*WSConn[In, Out]) Subprotocol() string
+method (Accepted[T]) Respond(w http.ResponseWriter, r *http.Request) error
+method (Accepted[T]) ResponseDocs() []ResponseInfo
+method (CSV) Respond(w http.ResponseWriter, _ *http.Request) error
+method (CSV) ResponseDocs() []ResponseInfo
+method (CSVStream) Respond(w http.ResponseWriter, _ *http.Request) error
+method (CSVStream) ResponseDocs() []ResponseInfo
+method (Created[T]) Respond(w http.ResponseWriter, r *http.Request) error
+method (Created[T]) ResponseDocs() []ResponseInfo
+method (CursorPage[T]) Respond(w http.ResponseWriter, r *http.Request) error
+method (CursorPage[T]) ResponseDocs() []ResponseInfo
+method (CursorQuery) FetchLimit() int
+method (Decorated[T]) Cookie(c *http.Cookie) Decorated[T]
+method (Decorated[T]) Headers(kv ...string) Decorated[T]
+method (Decorated[T]) Respond(w http.ResponseWriter, r *http.Request) error
+method (Decorated[T]) ResponseDocs() []ResponseInfo
+method (EncoderFunc) Encode(w io.Writer, v any) error
+method (File) Respond(w http.ResponseWriter, r *http.Request) error
+method (File) ResponseDocs() []ResponseInfo
+method (HTML) Respond(w http.ResponseWriter, _ *http.Request) error
+method (HTML) ResponseDocs() []ResponseInfo
+method (Multipart) Next() (*Part, error)
+method (NoContent) Respond(w http.ResponseWriter, r *http.Request) error
+method (NoContent) ResponseDocs() []ResponseInfo
+method (OffsetPage[T]) Respond(w http.ResponseWriter, r *http.Request) error
+method (OffsetPage[T]) ResponseDocs() []ResponseInfo
+method (OffsetQuery) Limit() int
+method (OffsetQuery) Offset() int
+method (Raw) Respond(w http.ResponseWriter, _ *http.Request) error
+method (Raw) ResponseDocs() []ResponseInfo
+method (Redirect) Respond(w http.ResponseWriter, r *http.Request) error
+method (Redirect) ResponseDocs() []ResponseInfo
+method (Stream) Respond(w http.ResponseWriter, _ *http.Request) error
+method (Stream) ResponseDocs() []ResponseInfo
+method (TenantMode) String() string
+method (Text) Respond(w http.ResponseWriter, _ *http.Request) error
+method (Text) ResponseDocs() []ResponseInfo
+method (Upload) ContentType() string
+method (Upload) DetectedContentType() (string, error)
+method (Upload) Header() textproto.MIMEHeader
+method (Upload) Name() string
+method (Upload) Open() (io.ReadCloser, error)
+method (Upload) Present() bool
+method (Upload) Size() int64
+method (WSClose) Error() string
+method (WithStatus[T]) Respond(w http.ResponseWriter, r *http.Request) error
+method (WithStatus[T]) ResponseDocs() []ResponseInfo
+method (XML[T]) Respond(w http.ResponseWriter, _ *http.Request) error
+method (XML[T]) ResponseDocs() []ResponseInfo
+type Accepted[T any] struct
+type Access struct
+type AppDoc struct
+type AuthSpec struct
+type BehaviourDoc struct
+type BodyDoc struct
+type Body[T any] struct
+type CSV struct
+type CSVStream struct
+type CompressOption func(*compressConfig)
+type Config struct
+type Cookie[T any] struct
+type Created[T any] struct
+type CursorCodec struct
+type CursorPage[T any] struct
+type CursorQuery struct
+type Decl interface
+type Decorated[T any] struct
+type Deprecation struct
+type Describer interface
+type Descriptor struct
+type Docs struct
+type DocsConfig struct
+type DocsEndpoint struct
+type DocsMeta struct
+type DocsSecure struct
+type Empty struct
+type Encoder interface
+type EncoderFunc func(w io.Writer, v any) error
+type EndpointDoc struct
+type EndpointOption func(*endpointMeta)
+type Endpoint[Req, Res any] struct
+type Envelope[T any] struct
+type ErrorDoc struct
+type ErrorMapper func(err error) (*errs.Error, bool)
+type FieldDoc struct
+type File struct
+type Form[T any] struct
+type GroupOption func(*Router)
+type Guard interface
+type HTML string
+type Header[T any] struct
+type Middleware func(http.Handler) http.Handler
+type Multipart struct
+type NoContent struct
+type OffsetPage[T any] struct
+type OffsetQuery struct
+type PageSpec struct
+type Part struct
+type Path[T any] struct
+type Query[T any] struct
+type Raw struct
+type Redirect struct
+type RedirectData struct
+type Responder interface
+type Response struct
+type ResponseDoc struct
+type ResponseFilter func(r *http.Request, m *ResponseMeta) error
+type ResponseInfo struct
+type ResponseMeta struct
+type Router struct
+type Rules[T any] struct
+type SSEEndpoint[Req, Event any] struct
+type Server struct
+type SortKey struct
+type Stream struct
+type StreamDoc struct
+type TagDoc struct
+type TenantMode uint8
+type Text string
+type TracingOption func(skip map[string]bool)
+type TypeDoc struct
+type Upload struct
+type Violation struct
+type WSClose struct
+type WSConn[In, Out any] struct
+type WSEndpoint[Req, In, Out any] struct
+type WithStatus[T any] struct
+type XML[T any] struct
+var DefaultPageSpec
+var ErrInvalidCursor
+var ErrInvalidSort
+var ErrTooManyConnections
+var ErrWSBadMessage
+
+pkg github.com/Octophyn/graft/web/ws
+const Binary MessageType = 2
+const CloseAbnormal = 1006
+const CloseGoingAway = 1001
+const CloseInternalError = 1011
+const CloseInvalidPayload = 1007
+const CloseMessageTooBig = 1009
+const CloseNoStatus = 1005
+const CloseNormal = 1000
+const ClosePolicyViolation = 1008
+const CloseProtocolError = 1002
+const CloseUnsupportedData = 1003
+const Text MessageType = 1
+embed AcceptOptions Options
+embed DialOptions Options
+field AcceptOptions.Origins []string
+field AcceptOptions.Subprotocols []string
+field CloseError.Code int
+field CloseError.Reason string
+field DialOptions.Header http.Header
+field DialOptions.Subprotocols []string
+field HandshakeError.Msg string
+field HandshakeError.Status int
+field Options.MaxMessageBytes int64
+field Options.PingInterval time.Duration
+field Options.PongWait time.Duration
+field Options.WriteTimeout time.Duration
+func Accept(w http.ResponseWriter, r *http.Request, opts AcceptOptions) (*Conn, error)
+func Dial(ctx context.Context, rawURL string, opts DialOptions) (*Conn, *http.Response, error)
+func IsNormalClose(err error) bool
+method (*CloseError) Error() string
+method (*Conn) Close(code int, reason string) error
+method (*Conn) CloseNow()
+method (*Conn) Done() <-chan struct{}
+method (*Conn) Ping(payload []byte) error
+method (*Conn) ReadMessage(ctx context.Context) (MessageType, []byte, error)
+method (*Conn) RemoteAddr() net.Addr
+method (*Conn) Subprotocol() string
+method (*Conn) WriteMessage(ctx context.Context, t MessageType, data []byte) error
+method (*HandshakeError) Error() string
+type AcceptOptions struct
+type CloseError struct
+type Conn struct
+type DialOptions struct
+type HandshakeError struct
+type MessageType int
+type Options struct
+var ErrClosed
+

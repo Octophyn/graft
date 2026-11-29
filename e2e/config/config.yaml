@@ -1,0 +1,158 @@
+# Base configuration. Override per profile in config-{profile}.yaml,
+# per machine in .env, per run with environment variables
+# (E2E_<SECTION>_<KEY>) or flags (--section.key=value).
+server:
+  port: 8099
+  docs:
+    enabled: true     # Graft Docs at /_graft/docs, built at build time by `graft generate`
+    try_it: true      # the "Try it" console
+    collection: true  # OpenAPI collection download
+    title: Graft end-to-end test API
+
+heartbeat:
+  interval: 2s
+  greeting: graft
+
+features:
+  greeting_style: plain
+  max_items: 25
+
+samples:
+  limits:                   # read through config.Dynamic (limits.go): edit and send SIGHUP to change it live
+    max_batch: 50
+    banner: welcome
+
+sqlite_checkpoint:         # sqlitewal.go; does nothing on Postgres
+  interval: 10s
+
+database:
+  driver: sqlite            # use pgx + a postgres:// DSN for Postgres
+  # SQLite allows one writer at a time. WAL lets readers run alongside it;
+  # synchronous(NORMAL) syncs to disk at checkpoints, not on every commit;
+  # _txlock=immediate takes the write lock at BEGIN, so a transaction never
+  # fails half way when it moves from reading to writing. A small pool keeps
+  # writers queueing in order in Go instead of racing SQLite's busy timeout.
+  # Measured on a real disk under the soak load: 8 connections and the
+  # defaults lost about 1 request in 1,400 to "database is locked"; this
+  # setup lost none and served 2.4 times as many requests.
+  # journal_size_limit (64 MiB) and sqlite_checkpoint below keep the -wal file
+  # bounded under constant load; see sqlitewal.go.
+  dsn: "file:e2e.db?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_txlock=immediate&_pragma=journal_size_limit(67108864)"
+  max_open_conns: 4
+  max_idle_conns: 4
+  migrate: auto             # on in dev/test, off in prod
+  datasources:              # extra databases, declared in code with db.WithDatasource
+    reporting:
+      driver: sqlite        # may be a different engine from the main database
+      dsn: "file:reporting?mode=memory&cache=shared"
+      max_open_conns: 4
+      max_idle_conns: 4
+
+security:
+  default_access: public      # sample app only: opts out of the deny-by-default "authenticated" so every demo endpoint is open unless it declares Auth
+  jwt:
+    # Shared HMAC secret (min 32 chars). Dev value only: in real deployments set
+    # E2E_SECURITY_JWT_SECRET, or verify an identity provider with jwks_url / oidc.issuer.
+    secret: "dev-only-secret-dev-only-secret-0123"
+    roles_claim: roles
+    scopes_claim: scope
+  cors:
+    allowed_origins: ["http://localhost:3000"]
+  rate_limit:
+    enabled: false
+  session:                    # browser sessions (see browser.go): an opaque cookie, state on the server
+    enabled: true
+    secure: false             # the test app serves plain HTTP; keep the default (true) behind HTTPS
+    cookie_name: graft_session  # the default __Host- prefix needs secure
+  remember_me:                # "keep me signed in": a rotating long-lived cookie
+    enabled: true
+    secure: false
+    cookie_name: graft_remember
+
+cache:
+  enabled: true          # false turns every cache into a pass-through: handy when hunting stale data
+  default_ttl: 5m
+  max_entries: 10000
+  # Caches are served by the backend named here; no code change to switch.
+  # Drivers: memory (built in) and redis (registered in main.go).
+  driver: memory         # set to redis (plus the redis section) to share caches between instances
+  on_error: fail_open    # a Redis outage becomes cache misses; fail_closed returns the error
+  # redis:
+  #   addrs: [localhost:6379]
+  #   password: ${REDIS_PASSWORD}
+  #   key_prefix: "e2e:"
+  # caches:
+  #   notes: { ttl: 2m, near: 10s }   # near: in-process level in front of the shared backend
+
+jobs:
+  concurrency: 4
+  poll_interval: 200ms     # how often an idle worker asks for work
+  visibility_timeout: 5m   # lease on a running job; extended while it runs
+  max_attempts: 5
+  scheduler: true          # safe on every instance: a tick fires once cluster-wide
+
+messaging:
+  driver: memory           # kafka / nats once their driver is registered in main.go
+  brokers:                 # extra named brokers, each with its own driver
+    audit:
+      driver: memory
+  concurrency: 8
+  max_attempts: 5
+  backoff_base: 500ms
+  partitions: 4            # the in-memory broker; real brokers bring their own
+
+outbox:
+  relay: true              # safe on every instance: one is elected active through a database lease
+  poll_interval: 200ms
+  batch_size: 100
+  require_transaction: true
+
+telemetry:
+  enabled: true
+  exporter: none           # none | stdout | otlp. "none" still gives every log line a trace_id
+  # exporter: otlp         # send spans to any OpenTelemetry collector:
+  # endpoint: http://localhost:4318
+  # insecure: true         # allow plain http to a local collector
+  sample_ratio: 1          # fraction of new traces recorded; continued traces keep their caller's decision
+  metrics_exporter: none   # none | stdout | otlp: push the same metrics /metrics serves (HTTP, DB pool, caches, jobs, ...)
+  metrics_interval: 30s
+
+httpclient:                 # defaults for every outbound client (each can override in code)
+  timeout: 15s              # whole call, retries included
+  attempt_timeout: 5s       # each try
+  retries: 2                # idempotent requests only
+  retry_budget: 0.2         # retries may be at most ~20% of calls
+  breaker_failures: 5       # consecutive failures that open an endpoint's circuit
+  breaker_cooldown: 30s
+
+tenancy:
+  require: false             # true makes every endpoint that does not say otherwise need a tenant
+  strict: true               # tenants must be declared below, and active
+  claim: tenant              # the login claim that binds a caller to one tenant
+  cross_tenant_roles: [admin, support]   # may act in any tenant by naming it
+
+tenants:
+  acme:
+    active: true
+    branding: {name: "Acme Inc", limit: 100}
+  globex:
+    active: true
+    branding: {color: "#c0392b"}
+  initech:
+    active: false            # suspended: 403 TENANT_SUSPENDED
+
+branding:                    # common settings; each tenant overrides what it needs
+  name: Graft
+  color: "#2a6df4"
+  limit: 10
+
+tenant_database:             # database per tenant: {tenant} is replaced by the id
+  driver: sqlite
+  dsn: "file:ledger_{tenant}?mode=memory&cache=shared"
+  migrate: "on"
+
+grpc:
+  port: 50051              # reflection (grpcurl) is on in dev; tls_cert/tls_key/tls_client_ca for TLS and mTLS
+
+upstream:
+  base_url: http://localhost:8099   # this service itself

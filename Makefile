@@ -1,0 +1,87 @@
+# Graft development tasks. Every module is checked the same way CI does.
+
+MODULES := $(shell go list -m -f '{{.Dir}}')
+V1      := . web db actuator security test   # modules that carry the v1 API promise (see STABILITY.md)
+GRAFT   := bin/graft
+
+.PHONY: all ci test integration autobahn vet fmt generate-check api-check api-update unpromised upgrade-check docs-lint bin fuzz vuln
+
+all: ci
+
+# What CI runs.
+ci: fmt vet test generate-check api-check upgrade-check docs-lint
+
+bin:
+	@mkdir -p bin && go build -o $(GRAFT) ./cmd/graft
+
+fmt:
+	@test -z "$$(gofmt -l .)" || (gofmt -l . && echo "gofmt: the files above need formatting" && exit 1)
+
+vet:
+	@for d in $(MODULES); do (cd $$d && go vet ./...) || exit 1; done
+
+test:
+	@for d in $(MODULES); do echo "== $$d"; (cd $$d && go test -race -count=1 ./...) || exit 1; done
+	@echo "== bench (allocation budgets, no race detector)"; cd bench && go test -count=1 -run 'TestBudget|TestStartup' .
+
+# Real services (Postgres, MySQL, Redis, Kafka, NATS) under podman, then the integration module.
+# Not part of `make ci`: it needs podman and a few GB of images. A missing service fails, not skips.
+integration:
+	scripts/services.sh up
+	@eval "$$(scripts/services.sh env)"; cd integration && GRAFT_IT_REQUIRED=1 go test -race -count=1 -timeout 15m ./...
+	@eval "$$(scripts/services.sh env)"; cd outbox && GRAFT_OUTBOX_MYSQL_DSN="$$GRAFT_IT_MYSQL_DSN" go test -race -count=1 .
+
+# The Autobahn WebSocket conformance suite against web/ws, server and client
+# side (podman and the crossbario/autobahn-testsuite image; not part of make ci).
+autobahn:
+	cd web/ws && GRAFT_AUTOBAHN=1 go test -count=1 -timeout 30m -run Autobahn -v .
+
+# Generated files are current, and reflection and generated code agree.
+generate-check: bin
+	$(GRAFT) generate --check web/internal/codegentest e2e
+	GRAFT_NO_CODEGEN=1 go test -count=1 ./e2e
+
+# The exported API of the v1 modules still matches the frozen baselines, and the
+# inventory of what is exported but not promised (Experimental/Internal) is current.
+api-check: bin
+	@for m in $(V1); do n=$$([ "$$m" = . ] && echo core || echo $$m); echo "== api $$n"; $(GRAFT) api check $$m --baseline api/$$n.txt || exit 1; done
+	@echo "== unpromised"; $(GRAFT) api unpromised $(V1) --check cmd/graft/unpromised.txt
+
+# The sample apps use no renamed or removed API (what graft upgrade would flag).
+upgrade-check: bin
+	$(GRAFT) upgrade e2e bench --fail-on error
+
+# Record the current API as the baseline: only for a reviewed, intentional change.
+api-update: bin
+	@for m in $(V1); do n=$$([ "$$m" = . ] && echo core || echo $$m); $(GRAFT) api snapshot $$m --out api/$$n.txt; done
+	@$(GRAFT) api unpromised $(V1) --out cmd/graft/unpromised.txt
+	@echo "baselines updated: review the diff of api/ and cmd/graft/unpromised.txt before committing"
+
+# List what the v1 modules export without promising it (Experimental/Internal), with the reason.
+unpromised: bin
+	@$(GRAFT) api unpromised $(V1)
+
+# Every exported declaration of the v1 modules has a doc comment.
+docs-lint: bin
+	@for m in $(V1); do echo "== docs $$m"; $(GRAFT) api lint $$m || exit 1; done
+
+# Coarse fuzzing of the parsers that face untrusted input (FUZZTIME=2m for a longer run).
+FUZZTIME ?= 20s
+fuzz:
+	cd web && go test -run='^$$' -fuzz=FuzzBindingNeverAnswersWithAServerError -fuzztime=$(FUZZTIME) .
+	cd web && go test -run='^$$' -fuzz=FuzzNextQuery -fuzztime=$(FUZZTIME) .
+	cd web && go test -run='^$$' -fuzz=FuzzFormBinding -fuzztime=$(FUZZTIME) .
+	cd web && go test -run='^$$' -fuzz=FuzzMultipartStream -fuzztime=$(FUZZTIME) .
+	cd web && go test -run='^$$' -fuzz=FuzzCursorDecode -fuzztime=$(FUZZTIME) .
+	cd web && go test -run='^$$' -fuzz=FuzzSortKeys -fuzztime=$(FUZZTIME) .
+	cd web/ws && go test -run='^$$' -fuzz=FuzzReadMessage -fuzztime=$(FUZZTIME) .
+	cd security && go test -run='^$$' -fuzz=FuzzJWTVerify -fuzztime=$(FUZZTIME) .
+	cd config && go test -run='^$$' -fuzz=FuzzBind -fuzztime=$(FUZZTIME) .
+
+# Known vulnerabilities in dependencies and the standard library (needs network).
+vuln:
+	@command -v govulncheck >/dev/null || go install golang.org/x/vuln/cmd/govulncheck@latest
+	@# Every module is scanned (a failure does not hide the rest). bench is informational: it
+	@# only pulls in competing frameworks for comparison and is never published.
+	@fail=0; for d in $(MODULES); do echo "== $$d"; if ! (cd $$d && govulncheck ./...); then \
+	  case $$d in */bench) echo "(bench is not published: informational)";; *) fail=1;; esac; fi; done; exit $$fail

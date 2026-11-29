@@ -1,0 +1,15 @@
+module {{.Module}}
+
+go {{.GoVersion}}
+
+require (
+	github.com/Octophyn/graft {{.GraftVersion}}
+	github.com/Octophyn/graft/web {{.GraftVersion}}
+)
+{{- if .Replace}}
+
+replace (
+	github.com/Octophyn/graft => {{.Replace}}
+	github.com/Octophyn/graft/web => {{.Replace}}/web
+)
+{{- end}}

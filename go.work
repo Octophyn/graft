@@ -1,0 +1,30 @@
+go 1.27.4
+
+use (
+	.
+	./actuator
+	./bench
+	./cache
+	./cache/redis
+	./db
+	./httpclient
+	./integration
+	./jobs
+	./messaging
+	./messaging/kafka
+	./messaging/nats
+	./otel
+	./outbox
+	./resilience
+	./resilience/shed
+	./rpc
+	./e2e
+	./security
+	./security/oauth2
+	./security/passwordx
+	./security/webauthn
+	./security/authserver
+	./tenancy
+	./test
+	./web
+)

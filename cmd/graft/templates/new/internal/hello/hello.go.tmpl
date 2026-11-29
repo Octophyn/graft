@@ -1,0 +1,55 @@
+// Package hello is a sample feature module: one typed endpoint.
+package hello
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/Octophyn/graft"
+	"github.com/Octophyn/graft/web"
+)
+
+// Greeter is a plain service. Constructors declare dependencies as parameters;
+// Graft wires them by type.
+type Greeter struct{}
+
+func NewGreeter() *Greeter { return &Greeter{} }
+
+func (g *Greeter) Greet(name string) string { return fmt.Sprintf("hello, %s", name) }
+
+// GreetReq is the typed request: where each value comes from is its type.
+type GreetReq struct {
+	Name web.Path[string]
+}
+
+// Fields declares rules, docs and examples as typed data on the real fields.
+func (r *GreetReq) Fields() []web.Decl {
+	return []web.Decl{web.PathParam(&r.Name).MinLen(1).MaxLen(40).Doc("Who to greet").Example("ada")}
+}
+
+// Greeting is the typed response.
+type Greeting struct {
+	Message string `json:"message"`
+}
+
+func (g *Greeting) Fields() []web.Decl {
+	return []web.Decl{web.Field(&g.Message).Doc("The greeting").Example("hello, ada")}
+}
+
+// Handlers holds the endpoint logic; Module only declares routes.
+type Handlers struct{ g *Greeter }
+
+func NewHandlers(g *Greeter) *Handlers { return &Handlers{g: g} }
+
+func (h *Handlers) Greet(_ context.Context, in GreetReq) (Greeting, error) {
+	return Greeting{Message: h.g.Greet(in.Name.Value)}, nil
+}
+
+func Module() graft.Module {
+	return graft.NewModule("hello",
+		graft.Provide(NewGreeter, NewHandlers),
+		web.Routes("/api/v1", func(api *web.Router, h *Handlers) {
+			web.Get(api, "/hello/{name}", web.Handle(h.Greet, web.Name("greet"), web.Summary("Greet someone")))
+		}, web.GroupName("hello"), web.GroupTags("hello")),
+	)
+}

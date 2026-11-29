@@ -1,0 +1,241 @@
+pkg github.com/Octophyn/graft/security
+const MinAPIKeyLength = 16
+field CORSConfig.AllowCredentials bool `config:"allow_credentials"`
+field CORSConfig.AllowedHeaders []string `config:"allowed_headers" default:"Authorization,Content-Type,Idempotency-Key,X-Request-ID"`
+field CORSConfig.AllowedMethods []string `config:"allowed_methods" default:"GET,POST,PUT,PATCH,DELETE"`
+field CORSConfig.AllowedOrigins []string `config:"allowed_origins"`
+field CORSConfig.ExposedHeaders []string `config:"exposed_headers" default:"X-Request-ID"`
+field CORSConfig.MaxAge time.Duration `config:"max_age" default:"10m"`
+field CatalogData.Permissions []string
+field CatalogData.Roles []string
+field ClientCertConfig.Header string
+field ClientCertConfig.Map func(cert *x509.Certificate) (graft.Identity, error)
+field ClientCertConfig.Roots *x509.CertPool
+field ClientCertConfig.TrustedProxies []string
+field Config.CORS CORSConfig
+field Config.DefaultAccess string `default:"authenticated" validate:"oneof=public authenticated"`
+field Config.JWT JWTConfig
+field Config.OIDC OIDCConfig
+field Config.RateLimit RateLimitConfig `config:"rate_limit"`
+field Config.RememberMe RememberConfig `config:"remember_me"`
+field Config.Session SessionConfig
+field Grants.Roles []string
+field Grants.Scopes []string
+field Hasher.Iterations int
+field Hasher.KeyBytes int
+field Hasher.SaltBytes int
+field IntrospectionConfig.AllowInsecure bool
+field IntrospectionConfig.Audience string
+field IntrospectionConfig.CacheTTL time.Duration
+field IntrospectionConfig.Client *http.Client
+field IntrospectionConfig.ClientID string
+field IntrospectionConfig.ClientSecret string `secret:"true"`
+field IntrospectionConfig.Issuer string
+field IntrospectionConfig.RolesClaim string
+field IntrospectionConfig.SkipJWTShaped bool
+field IntrospectionConfig.URL string
+field JWTConfig.Algorithms []string
+field JWTConfig.AllowAnyAudience bool `config:"allow_any_audience"`
+field JWTConfig.AllowInsecureJWKS bool `config:"allow_insecure_jwks"`
+field JWTConfig.Audience []string
+field JWTConfig.Issuer string
+field JWTConfig.JWKSURL string `config:"jwks_url"`
+field JWTConfig.Leeway time.Duration `default:"30s" validate:"min=0s"`
+field JWTConfig.RequireExpiry bool `default:"true"`
+field JWTConfig.RolesClaim string `default:"roles"`
+field JWTConfig.ScopesClaim string `default:"scope"`
+field JWTConfig.Secret string `secret:"true" validate:"min=32"`
+field OIDCConfig.Issuer string
+field PreAuthConfig.RolesHeader string
+field PreAuthConfig.ScopesHeader string
+field PreAuthConfig.Strip bool
+field PreAuthConfig.SubjectHeader string
+field PreAuthConfig.TrustedProxies []string
+field Principal.Claims map[string]any
+field Principal.Email string
+field Principal.EmailVerified bool
+field Principal.Name string
+field Principal.Provider string
+field Principal.Subject string
+field RateLimitConfig.Burst int `default:"40" validate:"min=1"`
+field RateLimitConfig.Enabled bool
+field RateLimitConfig.ExemptPaths []string `config:"exempt_paths" default:"/healthz,/readyz,/startupz,/metrics"`
+field RateLimitConfig.ProxyHops int `config:"proxy_hops" default:"1" validate:"min=1,max=10"`
+field RateLimitConfig.RequestsPerSecond float64 `config:"requests_per_second" default:"20" validate:"min=0.001"`
+field RateLimitConfig.TrustProxyHeader bool `config:"trust_proxy_header"`
+field RememberConfig.CookieName string `config:"cookie_name" default:"__Host-graft_remember"`
+field RememberConfig.Enabled bool
+field RememberConfig.Grace time.Duration `default:"30s" validate:"min=0s"`
+field RememberConfig.Lifetime time.Duration `default:"720h" validate:"min=1m"`
+field RememberConfig.RotateAfter time.Duration `config:"rotate_after" default:"1h" validate:"min=1s"`
+field RememberConfig.Secure bool `default:"true"`
+field RememberConfig.TrustedOrigins []string `config:"trusted_origins"`
+field RememberToken.Created time.Time
+field RememberToken.Expires time.Time
+field RememberToken.Hash string
+field RememberToken.PrevHash string
+field RememberToken.Rotated time.Time
+field RememberToken.Subject string
+field SessionConfig.AbsoluteTimeout time.Duration `config:"absolute_timeout" default:"12h" validate:"min=1m"`
+field SessionConfig.CSRF bool `default:"true"`
+field SessionConfig.CSRFHeader string `config:"csrf_header" default:"X-CSRF-Token"`
+field SessionConfig.CookieName string `config:"cookie_name" default:"__Host-graft_session"`
+field SessionConfig.Enabled bool `default:"false"`
+field SessionConfig.IdleTimeout time.Duration `config:"idle_timeout" default:"30m" validate:"min=1m"`
+field SessionConfig.MaxSessions int `config:"max_sessions" default:"0" validate:"min=0"`
+field SessionConfig.SameSite string `config:"same_site" default:"lax" validate:"oneof=lax strict none"`
+field SessionConfig.Secure bool `default:"true"`
+field SessionConfig.TrustedOrigins []string `config:"trusted_origins"`
+field SessionData.CSRF string
+field SessionData.Claims map[string]any
+field SessionData.Created time.Time
+field SessionData.LastSeen time.Time
+field SessionData.Roles []string
+field SessionData.Scopes []string
+field SessionData.Subject string
+field SessionInfo.Created time.Time
+field SessionInfo.Key string
+func APIKeys(header string, keys map[string]graft.Identity) Authenticator
+func Basic(verify func(ctx context.Context, user, pass string) (graft.Identity, error)) Authenticator
+func CORS(c CORSConfig) (web.Middleware, error)
+func ClientCert(c ClientCertConfig) (Authenticator, error)
+func DefaultIdentityMapper(_ context.Context, p Principal) (graft.Identity, error)
+func GrantsFromClaims(rolesClaim, scopesClaim string) GrantResolver
+func Introspection(c IntrospectionConfig) (Authenticator, error)
+func Module(opts ...ModuleOption) graft.Module
+func NewCatalog() *StaticCatalog
+func NewDelegatingEncoder(primary PasswordEncoder, others ...PasswordEncoder) *DelegatingEncoder
+func NewIssuer(secret, issuer, audience string, ttl time.Duration) (*Issuer, error)
+func NewLimiter(rate float64, burst int) *Limiter
+func NewMemoryRememberStore() *MemoryRememberStore
+func NewMemorySessionStore() *MemorySessionStore
+func NewRememberMe(cfg RememberConfig, store RememberStore, load func(ctx context.Context, subject string) (graft.Identity, error), log *slog.Logger) (*RememberMe, error)
+func NewSessions(cfg SessionConfig, store SessionStore, log *slog.Logger) (*Sessions, error)
+func NewTokenVerifier(cfg JWTConfig, client *http.Client) (*TokenVerifier, error)
+func PreAuthenticated(c PreAuthConfig) (Authenticator, error)
+func RateLimit(c RateLimitConfig) web.Middleware
+func SessionEstablisher(s *Sessions) Establisher
+func TokenEstablisher(iss *Issuer) Establisher
+func Unavailable(cause error) error
+func ValidPermission(s string) bool
+func ValidRole(s string) bool
+func WithAuthenticators(a ...Authenticator) ModuleOption
+func WithCatalog(c Catalog) ModuleOption
+func WithDefaultSources(names ...string) ModuleOption
+func WithGrantsTTL(d time.Duration) ModuleOption
+func WithHTTPClient(c *http.Client) ModuleOption
+func WithJWTGrants(grants GrantResolver) ModuleOption
+func WithPolicy(p Policy) ModuleOption
+func WithRememberMe(load func(ctx context.Context, subject string) (graft.Identity, error), store RememberStore) ModuleOption
+func WithSessionStore(s SessionStore) ModuleOption
+func WithSource(name string, a Authenticator, grants GrantResolver) ModuleOption
+iembed SubjectSessionStore SessionStore
+imethod Authenticator.Authenticate(r *http.Request) (id graft.Identity, ok bool, err error)
+imethod Catalog.Load(ctx context.Context) (CatalogData, error)
+imethod Establisher.Establish(w http.ResponseWriter, r *http.Request, id graft.Identity) (map[string]any, error)
+imethod GrantResolver.Grants(ctx context.Context, id graft.Identity) (Grants, error)
+imethod PasswordEncoder.Hash(password string) (string, error)
+imethod PasswordEncoder.Supports(stored string) bool
+imethod PasswordEncoder.Verify(password, stored string) (ok, needsRehash bool, err error)
+imethod RememberStore.Delete(ctx context.Context, series string) error
+imethod RememberStore.DeleteSubject(ctx context.Context, subject string) error
+imethod RememberStore.Load(ctx context.Context, series string) (t RememberToken, ok bool, err error)
+imethod RememberStore.Rotate(ctx context.Context, series, fromHash string, t RememberToken) (ok bool, err error)
+imethod RememberStore.Save(ctx context.Context, series string, t RememberToken) error
+imethod SessionStore.Delete(ctx context.Context, key string) error
+imethod SessionStore.Load(ctx context.Context, key string) (SessionData, bool, error)
+imethod SessionStore.Save(ctx context.Context, key string, d SessionData, ttl time.Duration) error
+imethod SessionStore.Touch(ctx context.Context, key string, lastSeen time.Time, ttl time.Duration) error
+imethod SubjectSessionStore.SessionsOf(ctx context.Context, subject string) ([]SessionInfo, error)
+method (*DelegatingEncoder) Hash(password string) (string, error)
+method (*DelegatingEncoder) Supports(stored string) bool
+method (*DelegatingEncoder) Verify(password, stored string) (bool, bool, error)
+method (*Issuer) Issue(subject string, roles, scopes []string, extra map[string]any) (token string, expires time.Time, err error)
+method (*Limiter) Allow(key string) (ok bool, retryAfter time.Duration)
+method (*MemoryRememberStore) Delete(_ context.Context, series string) error
+method (*MemoryRememberStore) DeleteSubject(_ context.Context, subject string) error
+method (*MemoryRememberStore) Load(_ context.Context, series string) (RememberToken, bool, error)
+method (*MemoryRememberStore) Rotate(_ context.Context, series, fromHash string, t RememberToken) (bool, error)
+method (*MemoryRememberStore) Save(_ context.Context, series string, t RememberToken) error
+method (*MemorySessionStore) Delete(_ context.Context, key string) error
+method (*MemorySessionStore) Len() int
+method (*MemorySessionStore) Load(_ context.Context, key string) (SessionData, bool, error)
+method (*MemorySessionStore) Save(_ context.Context, key string, d SessionData, ttl time.Duration) error
+method (*MemorySessionStore) SessionsOf(_ context.Context, subject string) ([]SessionInfo, error)
+method (*MemorySessionStore) Touch(_ context.Context, key string, lastSeen time.Time, ttl time.Duration) error
+method (*RememberMe) Authenticator() Authenticator
+method (*RememberMe) Forget(ctx context.Context) (*http.Cookie, error)
+method (*RememberMe) ForgetAll(ctx context.Context, subject string) error
+method (*RememberMe) Middleware() web.Middleware
+method (*RememberMe) Remember(ctx context.Context, id graft.Identity) (*http.Cookie, error)
+method (*Security) InvalidateAllGrants()
+method (*Security) InvalidateGrants(source, subject string)
+method (*Security) Issuer(ttl time.Duration) (*Issuer, error)
+method (*Security) RememberMe() *RememberMe
+method (*Security) Sessions() *Sessions
+method (*Security) Start(ctx context.Context) error
+method (*Sessions) Authenticator() Authenticator
+method (*Sessions) CSRFToken(ctx context.Context) (string, error)
+method (*Sessions) End(ctx context.Context) (*http.Cookie, error)
+method (*Sessions) EndAll(ctx context.Context, subject string) (int, error)
+method (*Sessions) Start(ctx context.Context, id graft.Identity) (*http.Cookie, string, error)
+method (*StaticCatalog) Load(context.Context) (CatalogData, error)
+method (*StaticCatalog) Permissions(names ...string) *StaticCatalog
+method (*StaticCatalog) Roles(names ...string) *StaticCatalog
+method (*TokenVerifier) Verify(ctx context.Context, token string) (map[string]any, error)
+method (AuthenticatorFunc) Authenticate(r *http.Request) (graft.Identity, bool, error)
+method (CatalogFunc) Load(ctx context.Context) (CatalogData, error)
+method (EstablisherFunc) Establish(w http.ResponseWriter, r *http.Request, id graft.Identity) (map[string]any, error)
+method (GrantsFunc) Grants(ctx context.Context, id graft.Identity) (Grants, error)
+method (Hasher) Hash(password string) (string, error)
+method (Hasher) Supports(stored string) bool
+method (Hasher) Verify(password, encoded string) (ok, needsRehash bool, err error)
+type Authenticator interface
+type AuthenticatorFunc func(r *http.Request) (graft.Identity, bool, error)
+type CORSConfig struct
+type Catalog interface
+type CatalogData struct
+type CatalogFunc func(ctx context.Context) (CatalogData, error)
+type ClientCertConfig struct
+type Config struct
+type DelegatingEncoder struct
+type Establisher interface
+type EstablisherFunc func(w http.ResponseWriter, r *http.Request, id graft.Identity) (map[string]any, error)
+type GrantResolver interface
+type Grants struct
+type GrantsFunc func(ctx context.Context, id graft.Identity) (Grants, error)
+type Hasher struct
+type IdentityMapper func(ctx context.Context, p Principal) (graft.Identity, error)
+type IntrospectionConfig struct
+type Issuer struct
+type JWTConfig struct
+type Limiter struct
+type MemoryRememberStore struct
+type MemorySessionStore struct
+type ModuleOption func(*moduleOpts)
+type OIDCConfig struct
+type PasswordEncoder interface
+type Policy func(r *http.Request, id graft.Identity, a web.Access) error
+type PreAuthConfig struct
+type Principal struct
+type RateLimitConfig struct
+type RememberConfig struct
+type RememberMe struct
+type RememberStore interface
+type RememberToken struct
+type Security struct
+type SessionConfig struct
+type SessionData struct
+type SessionInfo struct
+type SessionStore interface
+type Sessions struct
+type StaticCatalog struct
+type SubjectSessionStore interface
+type TokenVerifier struct
+var DefaultHasher
+var ErrIdentityGone
+
+pkg github.com/Octophyn/graft/security/storetest
+func RememberStore(t *testing.T, newStore func(t *testing.T) security.RememberStore)
+func SessionStore(t *testing.T, newStore func(t *testing.T) security.SessionStore)
+

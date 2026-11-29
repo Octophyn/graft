@@ -1,0 +1,22 @@
+package main
+
+import (
+	"github.com/Octophyn/graft"
+	"github.com/Octophyn/graft/web"
+
+	"{{.Module}}/internal/hello"
+)
+
+//go:generate graft generate
+
+func appOptions() []graft.Option {
+	return []graft.Option{
+		graft.Name("{{.Name}}"),
+		graft.Version("0.1.0"),
+		graft.ConfigDir("config"),
+		web.Module(),   // HTTP server, typed routing, Graft Docs at /_graft/docs
+		hello.Module(), // your feature modules go here
+	}
+}
+
+func main() { graft.Run(appOptions()...) }

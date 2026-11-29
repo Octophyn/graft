@@ -1,0 +1,596 @@
+=== success envelope
+GET /api/v1/samples/builtin/gadgets?page=1&size=2
+status: 200
+Content-Type: application/json
+Link: </api/v1/samples/builtin/gadgets?page=1&size=2>; rel="first", </api/v1/samples/builtin/gadgets?page=2&size=2>; rel="next", </api/v1/samples/builtin/gadgets?page=29&size=2>; rel="last"
+Referrer-Policy: no-referrer
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+X-Total-Count: 57
+
+{
+  "code": "OK",
+  "data": {
+    "items": [
+      {
+        "id": 1,
+        "name": "gadget-01"
+      },
+      {
+        "id": 2,
+        "name": "gadget-02"
+      }
+    ],
+    "page": 1,
+    "size": 2,
+    "total": 57,
+    "total_pages": 29
+  },
+  "msg": "",
+  "request_id": "<masked>",
+  "status": "success",
+  "trace_id": "<masked>"
+}
+
+=== unknown route
+GET /nope
+status: 404
+Content-Type: application/json
+Referrer-Policy: no-referrer
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+{
+  "code": "ROUTE_NOT_FOUND",
+  "data": null,
+  "msg": "no route matches /nope",
+  "request_id": "<masked>",
+  "status": "failure",
+  "trace_id": "<masked>"
+}
+
+=== method not allowed
+POST /api/v1/users/1
+status: 405
+Allow: GET, HEAD, DELETE
+Content-Type: application/json
+Referrer-Policy: no-referrer
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+{
+  "code": "METHOD_NOT_ALLOWED",
+  "data": null,
+  "msg": "method not allowed",
+  "request_id": "<masked>",
+  "status": "failure",
+  "trace_id": "<masked>"
+}
+
+=== invalid parameter
+GET /api/v1/samples/params/abc
+status: 400
+Content-Type: application/json
+Referrer-Policy: no-referrer
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+{
+  "code": "INVALID_PARAMETER",
+  "data": [
+    {
+      "field": "id",
+      "in": "path",
+      "message": "invalid integer \"abc\"",
+      "rule": "type"
+    }
+  ],
+  "msg": "invalid request parameters",
+  "request_id": "<masked>",
+  "status": "failure",
+  "trace_id": "<masked>"
+}
+
+=== validation failed
+POST /api/v1/users
+> {"name":"A","email":"bad"}
+status: 422
+Content-Type: application/json
+Referrer-Policy: no-referrer
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+{
+  "code": "VALIDATION_FAILED",
+  "data": [
+    {
+      "field": "name",
+      "in": "body",
+      "message": "must be at least 2 characters",
+      "rule": "minlen"
+    },
+    {
+      "field": "email",
+      "in": "body",
+      "message": "must be a valid email address",
+      "rule": "email"
+    }
+  ],
+  "msg": "request validation failed",
+  "request_id": "<masked>",
+  "status": "failure",
+  "trace_id": "<masked>"
+}
+
+=== malformed json
+POST /api/v1/samples/orders
+> {"customer":
+status: 400
+Content-Type: application/json
+Referrer-Policy: no-referrer
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+{
+  "code": "MALFORMED_JSON",
+  "data": null,
+  "msg": "request body is truncated JSON",
+  "request_id": "<masked>",
+  "status": "failure",
+  "trace_id": "<masked>"
+}
+
+=== strict json
+PATCH /api/v1/samples/orders/1/status
+> {"status":"shipped","extra":1}
+status: 400
+Content-Type: application/json
+Referrer-Policy: no-referrer
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+{
+  "code": "INVALID_BODY",
+  "data": null,
+  "msg": "unknown field \"extra\"",
+  "request_id": "<masked>",
+  "status": "failure",
+  "trace_id": "<masked>"
+}
+
+=== unsupported media type
+POST /api/v1/samples/uploads/profile
+> {"name":"x"}
+status: 415
+Content-Type: application/json
+Referrer-Policy: no-referrer
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+{
+  "code": "UNSUPPORTED_MEDIA_TYPE",
+  "data": null,
+  "msg": "Content-Type must be multipart/form-data or application/x-www-form-urlencoded",
+  "request_id": "<masked>",
+  "status": "failure",
+  "trace_id": "<masked>"
+}
+
+=== created with location
+POST /api/v1/samples/builtin/created
+status: 201
+Content-Type: application/json
+Location: /api/v1/samples/builtin/gadgets/100
+Referrer-Policy: no-referrer
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+{
+  "code": "OK",
+  "data": {
+    "id": 100,
+    "name": "new-gadget"
+  },
+  "msg": "",
+  "request_id": "<masked>",
+  "status": "success",
+  "trace_id": "<masked>"
+}
+
+=== accepted
+POST /api/v1/samples/builtin/accepted
+status: 202
+Content-Location: /api/v1/samples/builtin/jobs/1
+Content-Type: application/json
+Referrer-Policy: no-referrer
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+{
+  "code": "OK",
+  "data": {
+    "state": "queued"
+  },
+  "msg": "",
+  "request_id": "<masked>",
+  "status": "success",
+  "trace_id": "<masked>"
+}
+
+=== no content
+DELETE /api/v1/samples/more/things/1
+status: 200
+Content-Type: application/json
+Referrer-Policy: no-referrer
+Vary: Origin, Accept-Encoding
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+{
+  "code": "OK",
+  "data": null,
+  "msg": "thing deleted",
+  "request_id": "<masked>",
+  "status": "success",
+  "trace_id": "<masked>"
+}
+
+=== with status
+GET /api/v1/samples/more/status?code=207
+status: 207
+Content-Type: application/json
+Referrer-Policy: no-referrer
+Vary: Origin, Accept-Encoding
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+{
+  "code": "OK",
+  "data": {
+    "status": 207
+  },
+  "msg": "",
+  "request_id": "<masked>",
+  "status": "success",
+  "trace_id": "<masked>"
+}
+
+=== redirect
+GET /api/v1/samples/builtin/go
+status: 303
+Content-Type: application/json
+Location: /api/v1/samples/builtin/gadgets
+Referrer-Policy: no-referrer
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+{
+  "code": "OK",
+  "data": {
+    "location": "/api/v1/samples/builtin/gadgets"
+  },
+  "msg": "",
+  "request_id": "<masked>",
+  "status": "success",
+  "trace_id": "<masked>"
+}
+
+=== csv download
+GET /api/v1/samples/builtin/export.csv
+status: 200
+Content-Disposition: attachment; filename=gadgets.csv
+Content-Type: text/csv; charset=utf-8
+Referrer-Policy: no-referrer
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+id,name
+1,gadget-01
+2,gadget-02
+3,gadget-03
+
+=== cached
+GET /api/v1/samples/builtin/cached
+status: 200
+Cache-Control: max-age=60
+Content-Type: application/json
+Etag: "gadget-1-v1"
+Referrer-Policy: no-referrer
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+{
+  "code": "OK",
+  "data": {
+    "id": 1,
+    "name": "gadget-01"
+  },
+  "msg": "",
+  "request_id": "<masked>",
+  "status": "success",
+  "trace_id": "<masked>"
+}
+
+=== not modified
+GET /api/v1/samples/builtin/cached
+status: 304
+Cache-Control: max-age=60
+Etag: "gadget-1-v1"
+Referrer-Policy: no-referrer
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+=== invalid sort
+GET /api/v1/samples/builtin/gadgets?sort=password
+status: 400
+Content-Type: application/json
+Referrer-Policy: no-referrer
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+{
+  "code": "INVALID_SORT",
+  "data": {
+    "allowed": [
+      "id",
+      "name"
+    ],
+    "field": "password"
+  },
+  "msg": "cannot sort by that field",
+  "request_id": "<masked>",
+  "status": "failure",
+  "trace_id": "<masked>"
+}
+
+=== invalid cursor
+GET /api/v1/samples/builtin/gadgets/stream?cursor=forged
+status: 400
+Content-Type: application/json
+Referrer-Policy: no-referrer
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+{
+  "code": "INVALID_CURSOR",
+  "data": null,
+  "msg": "the cursor is not valid",
+  "request_id": "<masked>",
+  "status": "failure",
+  "trace_id": "<masked>"
+}
+
+=== unauthenticated
+DELETE /api/v1/users/1
+status: 401
+Content-Type: application/json
+Referrer-Policy: no-referrer
+Vary: Origin
+Www-Authenticate: Bearer realm="api"
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+{
+  "code": "UNAUTHENTICATED",
+  "data": null,
+  "msg": "authentication is required",
+  "request_id": "<masked>",
+  "status": "failure",
+  "trace_id": "<masked>"
+}
+
+=== invalid credentials
+DELETE /api/v1/users/1
+status: 401
+Content-Type: application/json
+Referrer-Policy: no-referrer
+Vary: Origin
+Www-Authenticate: Bearer realm="api"
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+{
+  "code": "INVALID_CREDENTIALS",
+  "data": null,
+  "msg": "the provided credentials are invalid or expired",
+  "request_id": "<masked>",
+  "status": "failure",
+  "trace_id": "<masked>"
+}
+
+=== forbidden
+DELETE /api/v1/users/1
+status: 403
+Content-Type: application/json
+Referrer-Policy: no-referrer
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+{
+  "code": "FORBIDDEN",
+  "data": null,
+  "msg": "you do not have permission to do this",
+  "request_id": "<masked>",
+  "status": "failure",
+  "trace_id": "<masked>"
+}
+
+=== authorised
+GET /api/v1/users?limit=1
+status: 200
+Content-Type: application/json
+Referrer-Policy: no-referrer
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+{
+  "code": "OK",
+  "data": [],
+  "msg": "",
+  "request_id": "<masked>",
+  "status": "success",
+  "trace_id": "<masked>"
+}
+
+=== session required
+GET /api/v1/samples/browser/me
+status: 401
+Content-Type: application/json
+Referrer-Policy: no-referrer
+Vary: Origin
+Www-Authenticate: Bearer realm="api"
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+{
+  "code": "UNAUTHENTICATED",
+  "data": null,
+  "msg": "authentication is required",
+  "request_id": "<masked>",
+  "status": "failure",
+  "trace_id": "<masked>"
+}
+
+=== teapot (custom error)
+GET /api/v1/samples/teapot
+status: 418
+Content-Type: application/json
+Referrer-Policy: no-referrer
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+{
+  "code": "TEAPOT",
+  "data": {
+    "hint": "try coffee elsewhere"
+  },
+  "msg": "I am a teapot",
+  "request_id": "<masked>",
+  "status": "failure",
+  "trace_id": "<masked>"
+}
+
+=== recovered panic
+GET /panic
+status: 500
+Content-Type: application/json
+Referrer-Policy: no-referrer
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+{
+  "code": "INTERNAL",
+  "data": null,
+  "msg": "internal error",
+  "request_id": "<masked>",
+  "status": "failure",
+  "trace_id": "<masked>"
+}
+
+=== cors preflight
+OPTIONS /api/v1/users
+status: 204
+Access-Control-Allow-Headers: Authorization, Content-Type, Idempotency-Key, X-Request-ID
+Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE
+Access-Control-Allow-Origin: http://localhost:3000
+Referrer-Policy: no-referrer
+Vary: Origin, Access-Control-Request-Method
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+=== liveness
+GET /healthz
+status: 200
+Cache-Control: no-store
+Content-Type: application/json
+Referrer-Policy: no-referrer
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+{
+  "code": "OK",
+  "data": {
+    "status": "UP"
+  },
+  "msg": "",
+  "request_id": "<masked>",
+  "status": "success",
+  "trace_id": "<masked>"
+}
+
+=== readiness
+GET /readyz
+status: 200
+Cache-Control: no-store
+Content-Type: application/json
+Referrer-Policy: no-referrer
+Vary: Origin
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+
+{
+  "code": "OK",
+  "data": {
+    "components": {
+      "brokers": {
+        "duration_ms": "<masked>",
+        "status": "UP"
+      },
+      "cache": {
+        "duration_ms": "<masked>",
+        "status": "UP"
+      },
+      "database": {
+        "duration_ms": "<masked>",
+        "status": "UP"
+      },
+      "datasources": {
+        "duration_ms": "<masked>",
+        "status": "UP"
+      },
+      "grpc": {
+        "duration_ms": "<masked>",
+        "status": "UP"
+      },
+      "lifecycle": {
+        "duration_ms": "<masked>",
+        "status": "UP"
+      },
+      "messaging": {
+        "duration_ms": "<masked>",
+        "status": "UP"
+      },
+      "tenant-databases": {
+        "duration_ms": "<masked>",
+        "status": "UP"
+      }
+    },
+    "status": "UP"
+  },
+  "msg": "",
+  "request_id": "<masked>",
+  "status": "success",
+  "trace_id": "<masked>"
+}
+

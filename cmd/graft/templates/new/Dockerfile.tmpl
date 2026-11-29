@@ -1,0 +1,11 @@
+FROM golang:{{.GoMinor}} AS build
+WORKDIR /src
+COPY . .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/{{.Name}} .
+
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /out/{{.Name}} /{{.Name}}
+COPY config /config
+ENV GRAFT_PROFILE=prod GRAFT_CONFIG_DIR=/config
+EXPOSE 8080
+ENTRYPOINT ["/{{.Name}}"]

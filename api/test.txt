@@ -1,0 +1,65 @@
+pkg github.com/Octophyn/graft/test
+embed App *graft.App
+field Response.Body []byte
+field Response.Header http.Header
+field Response.Method string
+field Response.Path string
+field Response.Status int
+field SSEEvent.Data string
+field SSEEvent.ID string
+field SSEEvent.Name string
+func Config(values map[string]any) graft.Option
+func Eventually(t testing.TB, timeout time.Duration, cond func() bool, msg string, args ...any)
+func Get[T any](t testing.TB, a *App) T
+func Header(kv ...string) http.Header
+func Listen() graft.Option
+func NewClock(start time.Time) *Clock
+func NewFactory[T any](build func(n int) T) *Factory[T]
+func Start(t testing.TB, opts ...graft.Option) *App
+method (*App) AllowLeaks()
+method (*App) DELETE(path string) *Request
+method (*App) Descriptor() *web.Descriptor
+method (*App) Dial(path string, opts ...ws.DialOptions) *ws.Conn
+method (*App) Eventually(cond func() bool, msg string, args ...any)
+method (*App) GET(path string) *Request
+method (*App) PATCH(path string) *Request
+method (*App) POST(path string) *Request
+method (*App) PUT(path string) *Request
+method (*App) ReadJSON(c *ws.Conn, v any) web.Envelope[json.RawMessage]
+method (*App) ReadText(c *ws.Conn) string
+method (*App) Request(method, path string) *Request
+method (*App) URL() string
+method (*Clock) Advance(d time.Duration)
+method (*Clock) Now() time.Time
+method (*Clock) Set(t time.Time)
+method (*Factory[T]) Build(mutate ...func(*T)) T
+method (*Factory[T]) BuildN(n int, mutate ...func(i int, v *T)) []T
+method (*Request) Bearer(token string) *Request
+method (*Request) Body(contentType string, body string) *Request
+method (*Request) Cookie(name, value string) *Request
+method (*Request) Do() *Response
+method (*Request) ExpectStatus(code int) *Response
+method (*Request) Header(key, value string) *Request
+method (*Request) JSON(v any) *Request
+method (*Request) Query(key, value string) *Request
+method (*Request) Tenant(id string) *Request
+method (*Response) Contract() []string
+method (*Response) Envelope() web.Envelope[json.RawMessage]
+method (*Response) Events() []SSEEvent
+method (*Response) ExpectBodyContains(s string) *Response
+method (*Response) ExpectContract() *Response
+method (*Response) ExpectError(code string) *Response
+method (*Response) ExpectHeader(key, want string) *Response
+method (*Response) ExpectProblem(code string) *Response
+method (*Response) ExpectStatus(code int) *Response
+method (*Response) JSON(v any) *Response
+method (*Response) String() string
+method (*Response) Text() string
+method (SSEEvent) JSON(v any) error
+type App struct
+type Clock struct
+type Factory[T any] struct
+type Request struct
+type Response struct
+type SSEEvent struct
+

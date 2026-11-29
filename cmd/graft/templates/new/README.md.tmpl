@@ -1,0 +1,30 @@
+# {{.Name}}
+
+A [Graft](https://github.com/Octophyn/graft) service.
+
+```bash
+graft dev                     # http://localhost:8080 , rebuilds and restarts on change, dev UI at /_graft/
+GRAFT_PROFILE=dev go run .    # plain run, no reload (without the profile it runs as prod)
+open http://localhost:8080/_graft/docs   # API docs with a try-it console
+curl localhost:8080/api/v1/hello/ada
+go test ./...
+```
+
+## Tooling
+
+```bash
+graft generate                # request binders/validators without reflection + API docs from your Go comments (commit graft_gen.go)
+graft doctor                  # wiring, config provenance (which source won), API checks
+graft docs build              # docs/graft.api.json + docs/index.html (self-contained)
+graft docs diff old.json docs/graft.api.json   # breaking-change check for CI
+```
+
+## Layout
+
+| Path | Purpose |
+|---|---|
+| `main.go` | the list of modules that make up the app |
+| `internal/hello/` | a feature module: service, typed request/response, endpoint |
+| `config/config.yaml` | base configuration; `config-prod.yaml` overrides it when `GRAFT_PROFILE=prod` |
+
+Configuration precedence, low to high: defaults < `config.yaml` < `config-{profile}.yaml` < `.env` < environment (`{{.EnvPrefix}}_SERVER_PORT`) < flags (`--server.port=9090`).

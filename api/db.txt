@@ -1,0 +1,174 @@
+pkg github.com/Octophyn/graft/db
+const DefaultDatasource = "default"
+const ProblemChecksum ProblemKind = "checksum_mismatch"
+const ProblemDirty ProblemKind = "dirty"
+const ProblemDownChecksum ProblemKind = "down_checksum_mismatch"
+const ProblemMissingFile ProblemKind = "missing_file"
+const ProblemOutOfOrder ProblemKind = "out_of_order"
+const ProblemSchemaDrift ProblemKind = "schema_drift"
+field Config.AcquireTimeout time.Duration `default:"3s" validate:"min=1ms"`
+field Config.ConnMaxIdleTime time.Duration `default:"5m"`
+field Config.ConnMaxLifetime time.Duration `default:"30m"`
+field Config.DSN string `secret:"true" validate:"required"`
+field Config.Driver string `validate:"required"`
+field Config.MaxIdleConns int `default:"5" validate:"min=0"`
+field Config.MaxOpenConns int `default:"25" validate:"min=1"`
+field Config.Migrate string `default:"auto" validate:"oneof=auto on off check"`
+field Config.MigrateLockTimeout time.Duration `default:"60s" validate:"min=1s"`
+field Config.PingTimeout time.Duration `default:"5s" validate:"min=1ms"`
+field Migration.Checksum string
+field Migration.Down string
+field Migration.DownChecksum string
+field Migration.Name string
+field Migration.NoTransaction bool
+field Migration.Up string
+field Migration.Version int64
+field MigrationSet.Dir string
+field MigrationSet.FS fs.FS
+field MigrationStatus.Applied bool
+field MigrationStatus.AppliedAt time.Time
+field MigrationStatus.Dirty bool
+field MigrationStatus.DownDrift bool
+field MigrationStatus.Drift bool
+field MigrationStatus.Missing bool
+field MigrationStatus.Name string
+field MigrationStatus.Version int64
+field Page.Limit int
+field Page.Offset int
+field Problem.Detail string `json:"detail"`
+field Problem.Kind ProblemKind `json:"kind"`
+field Problem.Name string `json:"name,omitempty"`
+field Problem.Version int64 `json:"version,omitempty"`
+field Problem.Warning bool `json:"warning,omitempty"`
+field Report.Migrations []MigrationStatus `json:"-"`
+field Report.Note string `json:"note,omitempty"`
+field Report.Pending int `json:"pending"`
+field Report.Problems []Problem `json:"problems,omitempty"`
+field Report.SchemaDrift []SchemaDiff `json:"schema_drift,omitempty"`
+field SchemaDiff.Change string `json:"change"`
+field SchemaDiff.Object string `json:"object"`
+func AfterCommit(ctx context.Context, fn func(context.Context))
+func DatasourceConfig(c Config) DatasourceOption
+func DatasourceMigrations(fsys fs.FS, dir string) DatasourceOption
+func IDColumn(name string) RepositoryOption
+func InTx(ctx context.Context) bool
+func IsNotFound(err error) bool
+func Isolation(l stdsql.IsolationLevel) TxOption
+func ManualID() RepositoryOption
+func MaxTenants(n int) TenantDBsOption
+func Module(opts ...ModuleOption) graft.Module
+func Nested() TxOption
+func NewRepository[T any, ID comparable](d *DB, table string, opts ...RepositoryOption) (*Repository[T, ID], error)
+func NewTenantDBs(cfg Config, log *slog.Logger, profile string, migrations MigrationSet, opts ...TenantDBsOption) (*TenantDBs, error)
+func QueryAll[T any](ctx context.Context, d *DB, query string, args ...any) ([]T, error)
+func QueryOne[T any](ctx context.Context, d *DB, query string, args ...any) (T, error)
+func ReadOnly() TxOption
+func RegisterDialect(driver string, d Dialect)
+func RequiresNew() TxOption
+func Retry(n int) TxOption
+func Tenant(ctx context.Context) (string, error)
+func TenantColumn(name string) RepositoryOption
+func Tx[T any](ctx context.Context, d *DB, fn func(ctx context.Context) (T, error), opts ...TxOption) (T, error)
+func WithConfig(c Config) ModuleOption
+func WithDatasource(name string, opts ...DatasourceOption) ModuleOption
+func WithDialect(driver string, d Dialect) ModuleOption
+func WithMigrations(fsys fs.FS, dir string) ModuleOption
+imethod AdvisoryLocker.AdvisoryLock(ctx context.Context, c Conn, key int64, timeout time.Duration) (release func() error, err error)
+imethod Conn.ExecContext(ctx context.Context, query string, args ...any) (stdsql.Result, error)
+imethod Conn.QueryContext(ctx context.Context, query string, args ...any) (*stdsql.Rows, error)
+imethod Conn.QueryRowContext(ctx context.Context, query string, args ...any) *stdsql.Row
+imethod Dialect.IsRetryable(err error) bool
+imethod Dialect.Name() string
+imethod Dialect.Placeholder(n int) string
+imethod Dialect.Quote(ident string) string
+imethod Dialect.SupportsReturning() bool
+imethod SchemaIntrospector.SchemaObjects(ctx context.Context, c Conn) (map[string]string, error)
+imethod TransactionalDDL.TransactionalDDL() bool
+method (*DB) Dialect() Dialect
+method (*DB) Exec(ctx context.Context, query string, args ...any) (stdsql.Result, error)
+method (*DB) HealthCheck(ctx context.Context) error
+method (*DB) HealthName() string
+method (*DB) Metrics() []graft.MetricSample
+method (*DB) Migrator() *Migrator
+method (*DB) Ping(ctx context.Context) error
+method (*DB) Pool() *stdsql.DB
+method (*DB) Query(ctx context.Context, query string, args ...any) (*stdsql.Rows, error)
+method (*DB) QueryRow(ctx context.Context, query string, args ...any) *Row
+method (*DB) Start(ctx context.Context) error
+method (*DB) Stats() stdsql.DBStats
+method (*DB) Stop(context.Context) error
+method (*DB) Tx(ctx context.Context, fn func(ctx context.Context) error, opts ...TxOption) error
+method (*Datasources) Get(name string) (*DB, error)
+method (*Datasources) HealthCheck(ctx context.Context) error
+method (*Datasources) HealthName() string
+method (*Datasources) Metrics() []graft.MetricSample
+method (*Datasources) MustGet(name string) *DB
+method (*Datasources) Names() []string
+method (*Datasources) Start(ctx context.Context) error
+method (*Datasources) Stop(context.Context) error
+method (*Migrator) AcceptSchema(ctx context.Context) error
+method (*Migrator) Check(ctx context.Context) (Report, error)
+method (*Migrator) Down(ctx context.Context, n int) ([]Migration, error)
+method (*Migrator) DownTo(ctx context.Context, version int64) ([]Migration, error)
+method (*Migrator) Migrations() []Migration
+method (*Migrator) Pending(ctx context.Context) ([]Migration, error)
+method (*Migrator) Resolve(ctx context.Context, version int64, applied bool) error
+method (*Migrator) Status(ctx context.Context) ([]MigrationStatus, error)
+method (*Migrator) Up(ctx context.Context) ([]Migration, error)
+method (*Migrator) UpTo(ctx context.Context, version int64) ([]Migration, error)
+method (*Repository[T, ID]) Count(ctx context.Context) (int64, error)
+method (*Repository[T, ID]) Delete(ctx context.Context, id ID) error
+method (*Repository[T, ID]) Exists(ctx context.Context, id ID) (bool, error)
+method (*Repository[T, ID]) Find(ctx context.Context, p Page) ([]T, error)
+method (*Repository[T, ID]) FindByID(ctx context.Context, id ID) (T, error)
+method (*Repository[T, ID]) Insert(ctx context.Context, v *T) error
+method (*Repository[T, ID]) Save(ctx context.Context, v *T) error
+method (*Repository[T, ID]) Update(ctx context.Context, v T) error
+method (*Row) Err() error
+method (*Row) Scan(dest ...any) error
+method (*TenantDBs) For(ctx context.Context) (*DB, error)
+method (*TenantDBs) ForTenant(ctx context.Context, id string) (*DB, error)
+method (*TenantDBs) HealthCheck(ctx context.Context) error
+method (*TenantDBs) HealthName() string
+method (*TenantDBs) Metrics() []graft.MetricSample
+method (*TenantDBs) Open() []string
+method (*TenantDBs) Stop(ctx context.Context) error
+method (Problem) Error() string
+method (Report) Err() error
+method (Report) Failed(strict bool) bool
+type AdvisoryLocker interface
+type Config struct
+type Conn interface
+type DB struct
+type DatasourceOption func(*datasourceSpec)
+type Datasources struct
+type Dialect interface
+type Migration struct
+type MigrationSet struct
+type MigrationStatus struct
+type Migrator struct
+type ModuleOption func(*moduleOpts)
+type Page struct
+type Problem struct
+type ProblemKind string
+type Report struct
+type RepositoryOption func(*repoConfig)
+type Repository[T any, ID comparable] struct
+type Row struct
+type SchemaDiff struct
+type SchemaIntrospector interface
+type TenantDBs struct
+type TenantDBsOption func(*TenantDBs)
+type TransactionalDDL interface
+type TxOption func(*txConfig)
+var ErrNoTenant
+var ErrNotFound
+var ErrPoolTimeout
+var ErrRollbackOnly
+var ErrTenantMismatch
+var ErrTooManyTenants
+
+pkg github.com/Octophyn/graft/db/dbtest
+func New(t testing.TB, migrations ...db.MigrationSet) *db.DB
+func Rollback(t testing.TB, d *db.DB, fn func(ctx context.Context))
+

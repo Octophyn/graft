@@ -1,0 +1,96 @@
+pkg github.com/Octophyn/graft/actuator
+const Down = "DOWN"
+const Up = "UP"
+field BeansResponse.Graph []string `json:"graph"`
+field BeansResponse.Modules []string `json:"modules"`
+field BeansResponse.Startup []string `json:"startup"`
+field BuildInfo.Deps int `json:"dependencies"`
+field BuildInfo.GoVersion string `json:"go_version"`
+field BuildInfo.Modified bool `json:"modified,omitempty"`
+field BuildInfo.Module string `json:"module,omitempty"`
+field BuildInfo.Revision string `json:"revision,omitempty"`
+field BuildInfo.RevisionAt string `json:"revision_time,omitempty"`
+field Component.DurationMs float64 `json:"duration_ms"`
+field Component.Error string `json:"error,omitempty"`
+field Component.Status string `json:"status"`
+field Config.CacheTTL time.Duration `default:"1s" validate:"min=0s"`
+field Config.CheckTimeout time.Duration `default:"2s" validate:"min=1ms"`
+field Config.Details string `default:"auto" validate:"oneof=auto on off"`
+field Config.DevTools string `config:"devtools" default:"auto" validate:"oneof=auto on off"`
+field Config.Host string `default:""`
+field Config.Metrics bool `default:"true"`
+field Config.Port int `default:"0" validate:"min=0,max=65535"`
+field Config.Sensitive string `default:"auto" validate:"oneof=auto on off"`
+field Config.Token string `secret:"true" validate:"min=16"`
+field ConfigResponse.Entries []config.Entry `json:"entries"`
+field ConfigResponse.Profile string `json:"profile"`
+field InfoResponse.App graft.Info `json:"app"`
+field InfoResponse.Build BuildInfo `json:"build"`
+field InfoResponse.State string `json:"state"`
+field InfoResponse.UptimeSeconds float64 `json:"uptime_seconds"`
+field LevelBody.Level string `json:"level"`
+field LoggersResponse.Level string `json:"level"`
+field LoggersResponse.Managed bool `json:"managed"`
+field MigrationsResponse.Datasources []any `json:"datasources"`
+field Result.Components map[string]Component `json:"components,omitempty"`
+field Result.Status string `json:"status"`
+field RouteInfo.Deprecated bool `json:"deprecated,omitempty"`
+field RouteInfo.Method string `json:"method"`
+field RouteInfo.Name string `json:"name,omitempty"`
+field RouteInfo.Path string `json:"path"`
+field RouteInfo.Sunset string `json:"sunset,omitempty"`
+field RouteInfo.Version string `json:"version,omitempty"`
+field SetLevelReq.Body web.Body[LevelBody]
+func Module() graft.Module
+func NewMetrics() *Metrics
+method (*Counter) Add(v float64)
+method (*Counter) Inc()
+method (*CounterVec) With(values ...string) *Counter
+method (*Gauge) Add(v float64)
+method (*Gauge) Dec()
+method (*Gauge) Inc()
+method (*Gauge) Set(v float64)
+method (*GaugeVec) With(values ...string) *Gauge
+method (*Health) Add(name string, fn func(context.Context) error)
+method (*Health) AddLiveness(name string, fn func(context.Context) error)
+method (*Health) Liveness(ctx context.Context) Result
+method (*Health) Readiness(ctx context.Context) Result
+method (*Health) Startup() Result
+method (*Histogram) Observe(v float64)
+method (*HistogramVec) With(values ...string) *Histogram
+method (*LevelBody) Fields() []web.Decl
+method (*Management) Addr() string
+method (*Management) Start(ctx context.Context) error
+method (*Management) Stop(ctx context.Context) error
+method (*Metrics) Counter(name, help string, labels ...string) *CounterVec
+method (*Metrics) Gauge(name, help string, labels ...string) *GaugeVec
+method (*Metrics) HTTP() web.Middleware
+method (*Metrics) Histogram(name, help string, buckets []float64, labels ...string) *HistogramVec
+method (*Metrics) Metrics() []graft.MetricSample
+method (*Metrics) WriteText(w io.Writer, collectors ...Collector) error
+method (*RuntimeMetrics) Metrics() []graft.MetricSample
+type BeansResponse struct
+type BuildInfo struct
+type Collector func() []graft.MetricSample
+type Component struct
+type Config struct
+type ConfigResponse struct
+type Counter struct
+type CounterVec struct
+type Gauge struct
+type GaugeVec struct
+type Health struct
+type Histogram struct
+type HistogramVec struct
+type InfoResponse struct
+type LevelBody struct
+type LoggersResponse struct
+type Management struct
+type Metrics struct
+type MigrationsResponse struct
+type Result struct
+type RouteInfo struct
+type RuntimeMetrics struct
+type SetLevelReq struct
+var DefBuckets
+

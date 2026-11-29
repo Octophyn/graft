@@ -1,0 +1,23 @@
+# build artifacts
+/bin/
+/graft
+/cmd/graft/graft
+*.test
+*.out
+*.prof
+# local databases and scratch
+*.db
+*.db-shm
+*.db-wal
+/_scratch/
+# secrets and OS noise
+.env
+.DS_Store
+
+# throwaway CA and certificates written by scripts/services.sh up
+scripts/.it-certs/
+
+# kept locally, not in git: contributor notes, guides, Claude Code instructions
+/Dev/
+/DevDocs/
+/CLAUDE.md

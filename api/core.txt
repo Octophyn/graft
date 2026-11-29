@@ -1,0 +1,274 @@
+pkg github.com/Octophyn/graft
+const Counter MetricKind = "counter"
+const EnvBuildDocs = "GRAFT_BUILD_DOCS"
+const EnvDev = "GRAFT_DEV"
+const EnvInspect = "GRAFT_INSPECT"
+const EnvTool = "GRAFT_TOOL"
+const Gauge MetricKind = "gauge"
+const Histogram MetricKind = "histogram"
+const SpanClient SpanKind
+const SpanConsumer SpanKind
+const SpanInternal SpanKind
+const SpanProducer SpanKind
+const SpanServer SpanKind
+const StateNew State
+const StateReady State
+const StateStarting State
+const StateStopped State
+const StateStopping State
+field Attr.Key string
+field Attr.Value any
+field ConditionReport.Applied bool `json:"applied"`
+field ConditionReport.Condition string `json:"condition"`
+field ConditionReport.Module string `json:"module"`
+field Identity.Claims map[string]any
+field Identity.Roles []string
+field Identity.Scopes []string
+field Identity.Source string
+field Identity.Subject string
+field Info.Name string `json:"name"`
+field Info.Profile string `json:"profile"`
+field Info.Version string `json:"version"`
+field MetricSample.BucketCounts []uint64
+field MetricSample.Buckets []float64
+field MetricSample.Count uint64
+field MetricSample.Help string
+field MetricSample.Kind MetricKind
+field MetricSample.Labels map[string]string
+field MetricSample.Name string
+field MetricSample.Sum float64
+field MetricSample.Value float64
+field SpanRecord.Attrs map[string]any
+field SpanRecord.Duration time.Duration
+field SpanRecord.Err error
+field SpanRecord.Kind SpanKind
+field SpanRecord.Name string
+field SpanRecord.RequestID string
+field SpanRecord.Start time.Time
+field SpanRecord.TraceID string
+func AllOf(cs ...Condition) Condition
+func AnyOf(cs ...Condition) Condition
+func Args(args ...string) Option
+func BoolAttr(k string, v bool) Attr
+func ConfigDefaults(values map[string]any) Option
+func ConfigDir(dir string) Option
+func ConfigOverride(values map[string]any) Option
+func DevMode() bool
+func ExtractContext(ctx context.Context, carrier map[string]string) context.Context
+func Float64Attr(k string, v float64) Attr
+func IdentityFrom(ctx context.Context) (Identity, bool)
+func InjectContext(ctx context.Context) map[string]string
+func Int64Attr(k string, v int64) Attr
+func IntAttr(k string, v int) Attr
+func Invoke(fns ...any) Item
+func Missing[T any]() Condition
+func Name(n string) Option
+func New(opts ...Option) (*App, error)
+func NewLogger(w io.Writer, profile string, level slog.Leveler) *slog.Logger
+func NewModule(name string, items ...Item) Module
+func Not(c Condition) Condition
+func ObserveSpans(fn func(SpanRecord)) (stop func())
+func OnStart(fn func(context.Context) error) Item
+func OnStop(fn func(context.Context) error) Item
+func Override(ctors ...any) Option
+func OverrideAs[I any](ctor any) Option
+func OverrideValue(values ...any) Option
+func OverrideValueAs[I any](value any) Option
+func Present[T any]() Condition
+func Profile(p string) Option
+func Profiles(names ...string) Condition
+func Property(key, want string) Condition
+func Provide(ctors ...any) Item
+func ProvideAs[I any](ctor any) Item
+func ProvideConfig[T any](section string) Item
+func ProvideDynamicConfig[T any](section string) Item
+func ProvideMulti[I any](ctors ...any) Item
+func ProvideNamed(name string, ctor any) Item
+func RequestID(ctx context.Context) string
+func Run(opts ...Option)
+func SetTracer(t Tracer)
+func ShutdownTimeout(d time.Duration) Option
+func SpanID(ctx context.Context) string
+func StartSpan(ctx context.Context, kind SpanKind, name string, attrs ...Attr) (context.Context, Span)
+func StringAttr(k, v string) Attr
+func Supply(values ...any) Item
+func SupplyNamed(name string, value any) Item
+func TenantFrom(ctx context.Context) string
+func TraceID(ctx context.Context) string
+func TracingEnabled() bool
+func Untraced(ctx context.Context) context.Context
+func Version(v string) Option
+func WatchConfig(interval time.Duration) Option
+func When(cond Condition, items ...Item) Item
+func WithConfig(c *config.Config) Option
+func WithIdentity(ctx context.Context, id Identity) context.Context
+func WithLogger(l *slog.Logger) Option
+func WithRequestID(ctx context.Context, id string) context.Context
+func WithSpanID(ctx context.Context, id string) context.Context
+func WithTenant(ctx context.Context, tenant string) context.Context
+func WithTraceID(ctx context.Context, id string) context.Context
+imethod HealthChecker.HealthCheck(ctx context.Context) error
+imethod HealthChecker.HealthName() string
+imethod MetricsSource.Metrics() []MetricSample
+imethod Runner.Run(ctx context.Context) error
+imethod Span.End(err error)
+imethod Span.SetAttrs(attrs ...Attr)
+imethod Span.SetName(name string)
+imethod Starter.Start(ctx context.Context) error
+imethod Stopper.Stop(ctx context.Context) error
+imethod Tracer.Extract(ctx context.Context, carrier map[string]string) context.Context
+imethod Tracer.Inject(ctx context.Context) map[string]string
+imethod Tracer.Start(ctx context.Context, kind SpanKind, name string, attrs ...Attr) (context.Context, Span)
+iunexported Option
+method (*App) Artifacts() (map[string][]byte, error)
+method (*App) Config() *config.Config
+method (*App) Container() *di.Container
+method (*App) Info() Info
+method (*App) Inspect() Report
+method (*App) LogLevel() *slog.LevelVar
+method (*App) Logger() *slog.Logger
+method (*App) Ready() bool
+method (*App) ReloadConfig() error
+method (*App) Run(ctx context.Context) error
+method (*App) Start(ctx context.Context) error
+method (*App) State() State
+method (*App) Stop(ctx context.Context) error
+method (Condition) String() string
+method (Identity) HasRole(role string) bool
+method (Identity) HasScope(scope string) bool
+method (Module) Name() string
+method (State) String() string
+type App struct
+type Attr struct
+type Condition struct
+type ConditionReport struct
+type HealthChecker interface
+type Identity struct
+type Info struct
+type Item func(*moduleSpec)
+type MetricKind string
+type MetricSample struct
+type MetricsSource interface
+type Module struct
+type Option interface
+type Runner interface
+type Span interface
+type SpanKind int
+type SpanRecord struct
+type Starter interface
+type State int32
+type Stopper interface
+type Tracer interface
+
+pkg github.com/Octophyn/graft/config
+field Entry.Key string `json:"key"`
+field Entry.Source string `json:"source"`
+field Entry.Value string `json:"value"`
+field Options.Args []string
+field Options.Dir string
+field Options.EnvPrefix string
+field Options.LookupEnv func(string) (string, bool)
+field Options.Profile string
+func Bind[T any](c *Config, section string) (T, error)
+func FromMap(values map[string]any) *Config
+func Load(o Options) (*Config, error)
+func NewDynamic[T any](c *Config, section string) (*Dynamic[T], error)
+imethod Validator.Validate() error
+method (*Config) Bind(section string, target any) error
+method (*Config) Defaults(values map[string]any, source string) *Config
+method (*Config) Explain() []Entry
+method (*Config) Lookup(key string) (value any, source string, ok bool)
+method (*Config) OnReload(fn func()) (stop func())
+method (*Config) Overlay(over, base string) *Config
+method (*Config) Override(values map[string]any, source string) *Config
+method (*Config) Profile() string
+method (*Config) Reload() error
+method (*Dynamic[T]) Get() T
+method (*Dynamic[T]) OnChange(fn func(old, new T)) (stop func())
+method (*Dynamic[T]) Refresh() error
+type Config struct
+type Dynamic[T any] struct
+type Entry struct
+type Options struct
+type Validator interface
+
+pkg github.com/Octophyn/graft/di
+func As[I any]() Option
+func Get[T any](c *Container) (T, error)
+func Has[T any](c *Container) bool
+func Multi() Option
+func Name(name string) Option
+func New() *Container
+method (*Container) Build() error
+method (*Container) Graph() []string
+method (*Container) Instances() []any
+method (*Container) Invoke(fn any) error
+method (*Container) Override(ctor any, opts ...Option) error
+method (*Container) OverrideValue(value any, opts ...Option) error
+method (*Container) Provide(ctor any, opts ...Option) error
+method (*Container) Supply(value any, opts ...Option) error
+method (*Container) Validate() error
+method (All[T]) Items() []T
+method (All[T]) Len() int
+method (Lazy[T]) Get() (T, error)
+method (Lazy[T]) Must() T
+method (Named[T]) Get(name string) (T, bool)
+method (Named[T]) Must(name string) T
+method (Named[T]) Names() []string
+method (Optional[T]) Get() (T, bool)
+method (Optional[T]) Or(def T) T
+method (Optional[T]) Present() bool
+type All[T any] struct
+type Container struct
+type Lazy[T any] struct
+type Named[T any] struct
+type Option func(*provider)
+type Optional[T any] struct
+
+pkg github.com/Octophyn/graft/errs
+field Error.Code string
+field Error.Details map[string]any
+field Error.GRPCCode int
+field Error.HTTPStatus int
+field Error.Message string
+field Error.Retryable bool
+func BadRequest(code, msg string) *Error
+func Conflict(code, msg string) *Error
+func Forbidden(code, msg string) *Error
+func From(err error) *Error
+func Internal(cause error) *Error
+func New(code, message string, httpStatus, grpcCode int) *Error
+func NotFound(code, msg string) *Error
+func Timeout(code, msg string) *Error
+func TooManyRequests(code, msg string) *Error
+func Unauthorized(code, msg string) *Error
+func Unavailable(code, msg string) *Error
+func Unprocessable(code, msg string) *Error
+method (*Error) Error() string
+method (*Error) Is(target error) bool
+method (*Error) Unwrap() error
+method (*Error) With(key string, value any) *Error
+method (*Error) WithMessage(msg string) *Error
+method (*Error) Wrap(cause error) *Error
+type Error struct
+
+pkg github.com/Octophyn/graft/tracetest
+field Span.Attrs map[string]any
+field Span.Ended bool
+field Span.Err error
+field Span.Kind graft.SpanKind
+field Span.Name string
+field Span.ParentID string
+field Span.SpanID string
+field Span.TraceID string
+func Install(t testing.TB) *Recorder
+func New() *Recorder
+method (*Recorder) Extract(ctx context.Context, carrier map[string]string) context.Context
+method (*Recorder) Find(name string) (Span, bool)
+method (*Recorder) Inject(ctx context.Context) map[string]string
+method (*Recorder) Named(name string) []Span
+method (*Recorder) Spans() []Span
+method (*Recorder) Start(ctx context.Context, kind graft.SpanKind, name string, attrs ...graft.Attr) (context.Context, graft.Span)
+type Recorder struct
+type Span struct
+
