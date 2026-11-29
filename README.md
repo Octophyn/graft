@@ -14,8 +14,7 @@ without runtime reflection on the hot path.
 
 <p align="center">
   <a href="https://pkg.go.dev/github.com/Octophyn/graft"><img src="https://pkg.go.dev/badge/github.com/Octophyn/graft.svg" alt="Go Reference"></a>
-  <a href="https://goreportcard.com/report/github.com/Octophyn/graft"><img src="https://goreportcard.com/badge/github.com/Octophyn/graft" alt="Go Report Card"></a>
-  <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/Octophyn/graft" alt="Go version"></a>
+  <a href="go.mod"><img src="https://img.shields.io/badge/go-1.27%2B-00ADD8?logo=go&logoColor=white" alt="Go 1.27+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg" alt="License: Apache 2.0"></a>
 </p>
 
