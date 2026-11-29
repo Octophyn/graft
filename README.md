@@ -1,7 +1,23 @@
-# Graft
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/graft-logo-dark.png">
+    <img src=".github/assets/graft-logo.png" alt="Graft logo" width="160" height="160">
+  </picture>
+</p>
 
+<h1 align="center">Graft</h1>
+
+<p align="center">
 A modular application framework for Go services: the coherence of Spring Boot,
 without runtime reflection on the hot path.
+</p>
+
+<p align="center">
+  <a href="https://pkg.go.dev/github.com/Octophyn/graft"><img src="https://pkg.go.dev/badge/github.com/Octophyn/graft.svg" alt="Go Reference"></a>
+  <a href="https://goreportcard.com/report/github.com/Octophyn/graft"><img src="https://goreportcard.com/badge/github.com/Octophyn/graft" alt="Go Report Card"></a>
+  <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/Octophyn/graft" alt="Go version"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg" alt="License: Apache 2.0"></a>
+</p>
 
 You assemble an application from **modules**. A module is a named bundle of
 constructors, wiring and lifecycle hooks; nothing is discovered by scanning or
