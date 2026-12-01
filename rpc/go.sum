@@ -1,3 +1,9 @@
+github.com/Octophyn/graft v0.0.1 h1:mulGuYwftWcltK6GDfjNb9TOcW1m5f+FSB1Mq/NmCJE=
+github.com/Octophyn/graft v0.0.1/go.mod h1:7Co64/ZgmV8heAirNUtZwC+Lut3s86Vxra9Zhc1tk7I=
+github.com/Octophyn/graft/resilience v0.0.1 h1:bcvipfWrMjCNI+B+50IJ3RDpo33ahRJcwy25ctlLaRU=
+github.com/Octophyn/graft/resilience v0.0.1/go.mod h1:xRF5q7RYymvEHWrB1upUtCabmteM0yz24vRGXjIjKOY=
+github.com/Octophyn/graft/web v0.0.1 h1:7u98/uY3qG6WMHJrLfQwlIMnnP60wjpXh/l8sF0BK1E=
+github.com/Octophyn/graft/web v0.0.1/go.mod h1:/x2OwcM70/PU3l8p6H7RrQoGktQOTKLIm/LTAe5G9n8=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=
 github.com/cespare/xxhash/v2 v2.3.0/go.mod h1:VGX0DQ3Q6kWi7AoAeZDth3/j3BFtOZR5XLFGgcrjCOs=
 github.com/go-logr/logr v1.4.3 h1:CjnDlHq8ikf6E492q6eKboGOC0T8CDaOvkHCIg8idEI=
