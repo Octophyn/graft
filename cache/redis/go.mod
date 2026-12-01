@@ -3,9 +3,9 @@ module github.com/Octophyn/graft/cache/redis
 go 1.27.4
 
 require (
+	github.com/Octophyn/graft v0.0.1
+	github.com/Octophyn/graft/cache v0.0.1
 	github.com/alicebob/miniredis/v2 v2.40.0
-	github.com/Octophyn/graft v0.0.0
-	github.com/Octophyn/graft/cache v0.0.0
 	github.com/redis/go-redis/v9 v9.23.0
 )
 
@@ -15,9 +15,4 @@ require (
 	go.uber.org/atomic v1.12.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	golang.org/x/sys v0.48.0 // indirect
-)
-
-replace (
-	github.com/Octophyn/graft => ../../
-	github.com/Octophyn/graft/cache => ../
 )
