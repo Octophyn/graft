@@ -9,10 +9,16 @@ compatibility promise once they reach `v1.0.0` (see `STABILITY.md`). The other
 modules are pre-1.0 and may change in a minor release; such changes are listed
 here, and `graft upgrade` reports the ones it can detect in your code.
 
-## Unreleased
+## v0.0.1 (2026-12-01)
 
-First release, planned as `v0.1.0` for every published module.
+First release: every published module is tagged `v0.0.1` (`v0.0.1`,
+`web/v0.0.1`, `db/v0.0.1`...). From here on modules are versioned
+independently: `scripts/release.sh` releases any subset of modules, each at
+its own version (`scripts/release.sh - web@v0.0.2 db@v0.1.0`), and a module
+requires its siblings at their latest released versions.
 
+- **`graft new`** requires Graft `v0.0.1` and runs `go mod tidy` and
+  `graft generate` with or without `--replace`.
 - **v1 API, reviewed and frozen:**
   - core (`graft`, `config`, `di`, `errs`): modules, dependency injection,
     lifecycle, layered configuration with live reload, errors, logging and
