@@ -3,21 +3,21 @@ module github.com/Octophyn/graft/integration
 go 1.27.4
 
 require (
-	github.com/Octophyn/graft v0.0.0
-	github.com/Octophyn/graft/cache v0.0.0
+	github.com/Octophyn/graft v0.0.1
+	github.com/Octophyn/graft/cache v0.0.1
 	github.com/Octophyn/graft/cache/redis v0.0.0-00010101000000-000000000000
-	github.com/Octophyn/graft/db v0.0.0
+	github.com/Octophyn/graft/db v0.0.1
 	github.com/Octophyn/graft/jobs v0.0.0-00010101000000-000000000000
-	github.com/Octophyn/graft/messaging v0.0.0
+	github.com/Octophyn/graft/messaging v0.0.1
 	github.com/Octophyn/graft/messaging/kafka v0.0.0
 	github.com/Octophyn/graft/messaging/nats v0.0.0-00010101000000-000000000000
 	github.com/Octophyn/graft/otel v0.0.0
 	github.com/Octophyn/graft/outbox v0.0.0
 	github.com/Octophyn/graft/security v0.0.0
-	github.com/Octophyn/graft/web v0.0.0
-	github.com/go-sql-driver/mysql v1.10.1
+	github.com/Octophyn/graft/web v0.0.1
+	github.com/go-sql-driver/mysql v1.11.0
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/redis/go-redis/v9 v9.23.0
+	github.com/redis/go-redis/v9 v9.24.1
 )
 
 require (
@@ -31,14 +31,14 @@ require (
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/puddle/v2 v2.2.3 // indirect
-	github.com/klauspost/compress v1.20.3 // indirect
-	github.com/nats-io/nats.go v1.55.0 // indirect
+	github.com/klauspost/compress v1.20.5 // indirect
+	github.com/nats-io/nats.go v1.56.0 // indirect
 	github.com/nats-io/nkeys v0.4.16 // indirect
 	github.com/nats-io/nuid v1.0.1 // indirect
 	github.com/pierrec/lz4/v4 v4.1.33 // indirect
-	github.com/twmb/franz-go v1.22.2 // indirect
-	github.com/twmb/franz-go/pkg/kadm v1.18.0 // indirect
-	github.com/twmb/franz-go/pkg/kmsg v1.15.0 // indirect
+	github.com/twmb/franz-go v1.22.3 // indirect
+	github.com/twmb/franz-go/pkg/kadm v1.20.0 // indirect
+	github.com/twmb/franz-go/pkg/kmsg v1.15.1 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/otel v1.47.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp v1.47.0 // indirect
@@ -54,14 +54,14 @@ require (
 	go.opentelemetry.io/proto/otlp v1.11.0 // indirect
 	go.uber.org/atomic v1.12.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
-	golang.org/x/crypto v0.57.0 // indirect
-	golang.org/x/net v0.59.0 // indirect
-	golang.org/x/sync v0.23.0 // indirect
-	golang.org/x/sys v0.49.0 // indirect
-	golang.org/x/text v0.42.0 // indirect
+	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20260928230214-8a89bd6388cc // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260928230214-8a89bd6388cc // indirect
-	google.golang.org/grpc v1.83.2 // indirect
+	google.golang.org/grpc v1.85.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 )
 
