@@ -1,3 +1,9 @@
+github.com/Octophyn/graft v0.0.1 h1:mulGuYwftWcltK6GDfjNb9TOcW1m5f+FSB1Mq/NmCJE=
+github.com/Octophyn/graft v0.0.1/go.mod h1:7Co64/ZgmV8heAirNUtZwC+Lut3s86Vxra9Zhc1tk7I=
+github.com/Octophyn/graft/security v0.0.1 h1:DkuXii3YfQwwCPonn3fjlHbLxHLMJzdo9TosuH2qIfA=
+github.com/Octophyn/graft/security v0.0.1/go.mod h1:MA2UuykfoHbti7Vou/boou/NREoauYyoUAJ9Shzlb4s=
+github.com/Octophyn/graft/web v0.0.1 h1:7u98/uY3qG6WMHJrLfQwlIMnnP60wjpXh/l8sF0BK1E=
+github.com/Octophyn/graft/web v0.0.1/go.mod h1:/x2OwcM70/PU3l8p6H7RrQoGktQOTKLIm/LTAe5G9n8=
 go.yaml.in/yaml/v3 v3.0.5 h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw=
 go.yaml.in/yaml/v3 v3.0.5/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
 golang.org/x/crypto v0.51.0 h1:IBPXwPfKxY7cWQZ38ZCIRPI50YLeevDLlLnyC5wRGTI=
