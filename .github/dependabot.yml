@@ -1,0 +1,51 @@
+# Weekly dependency updates, grouped into one pull request per ecosystem.
+# Graft's own modules are excluded: their versions move with scripts/release.sh.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directories:
+      - /
+      - /actuator
+      - /bench
+      - /cache
+      - /cache/redis
+      - /db
+      - /e2e
+      - /httpclient
+      - /integration
+      - /jobs
+      - /messaging
+      - /messaging/kafka
+      - /messaging/nats
+      - /otel
+      - /outbox
+      - /resilience
+      - /resilience/shed
+      - /rpc
+      - /security
+      - /security/authserver
+      - /security/oauth2
+      - /security/passwordx
+      - /security/webauthn
+      - /tenancy
+      - /test
+      - /web
+    schedule:
+      interval: weekly
+      day: monday
+    target-branch: dev
+    ignore:
+      - dependency-name: "github.com/Octophyn/graft*"
+    groups:
+      go-modules:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    target-branch: dev
+    groups:
+      actions:
+        patterns: ["*"]
