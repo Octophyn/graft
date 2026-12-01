@@ -24,12 +24,10 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 )
 
-replace github.com/Octophyn/graft => ../
-
 require (
-	github.com/Octophyn/graft v0.0.0
-	github.com/Octophyn/graft/actuator v0.0.0
-	github.com/Octophyn/graft/web v0.0.0
+	github.com/Octophyn/graft v0.0.1
+	github.com/Octophyn/graft/actuator v0.0.1
+	github.com/Octophyn/graft/web v0.0.1
 	go.opentelemetry.io/otel v1.47.0
 	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp v1.47.0
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.47.0
@@ -38,9 +36,4 @@ require (
 	go.opentelemetry.io/otel/sdk v1.47.0
 	go.opentelemetry.io/otel/sdk/metric v1.47.0
 	go.opentelemetry.io/otel/trace v1.47.0
-)
-
-replace (
-	github.com/Octophyn/graft/actuator => ../actuator
-	github.com/Octophyn/graft/web => ../web
 )
