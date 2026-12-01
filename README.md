@@ -14,8 +14,7 @@ without runtime reflection on the hot path.
 
 <p align="center">
   <a href="https://pkg.go.dev/github.com/Octophyn/graft"><img src="https://pkg.go.dev/badge/github.com/Octophyn/graft.svg" alt="Go Reference"></a>
-  <a href="https://goreportcard.com/report/github.com/Octophyn/graft"><img src="https://goreportcard.com/badge/github.com/Octophyn/graft" alt="Go Report Card"></a>
-  <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/Octophyn/graft" alt="Go version"></a>
+  <a href="go.mod"><img src="https://img.shields.io/badge/go-1.27%2B-00ADD8?logo=go&logoColor=white" alt="Go 1.27+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg" alt="License: Apache 2.0"></a>
 </p>
 
@@ -36,10 +35,10 @@ func main() {
 }
 ```
 
-> **Status: pre-release.** Nothing is tagged yet. The v1 API of the core
-> modules is reviewed and frozen in the repository (see [Stability](#stability)),
-> but the first release, an independent security review and a long soak on
-> Postgres are still to come.
+> **Status: pre-release (`v0.0.x`).** Every module is tagged `v0.0.1` and
+> versioned independently from here on. The v1 API of the core modules is
+> reviewed and frozen in the repository (see [Stability](#stability)), but an
+> independent security review and a long soak on Postgres are still to come.
 
 ## Why Graft
 
@@ -88,18 +87,18 @@ Every import path starts with `github.com/Octophyn/graft`.
 
 Requires Go 1.27 or later.
 
-Until the first release is tagged, build the CLI from a checkout:
-
 ```bash
-git clone https://github.com/Octophyn/graft && cd graft
-make bin                                   # builds bin/graft
-bin/graft new shop --replace "$PWD"        # point the new app at this checkout
+go install github.com/Octophyn/graft/cmd/graft@latest
+graft new shop
 cd shop
 GRAFT_PROFILE=dev go run .                 # http://localhost:8080
 ```
 
-After the first release this becomes
-`go install github.com/Octophyn/graft/cmd/graft@latest` and `graft new shop`.
+While the repository is private, the `go` tool must fetch it directly and with
+your git credentials: run `go env -w GOPRIVATE='github.com/Octophyn/*'` once.
+Add modules with `go get github.com/Octophyn/graft/db@latest` (each module has
+its own version). To work against a checkout instead, use
+`make bin && bin/graft new shop --replace "$PWD"`.
 
 Open `http://localhost:8080/_graft/docs` for the generated API docs. During
 development, `graft dev` rebuilds and restarts on every change.
