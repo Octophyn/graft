@@ -47,7 +47,7 @@ func cmdNew(args []string) error {
 	goVer := strings.TrimPrefix(runtime.Version(), "go")
 	d := projectData{
 		Name: name, Module: name, GoVersion: goVer, GoMinor: majorMinor(goVer),
-		GraftVersion: "v0.1.0", EnvPrefix: strings.ToUpper(strings.ReplaceAll(name, "-", "_")),
+		GraftVersion: "v0.0.1", EnvPrefix: strings.ToUpper(strings.ReplaceAll(name, "-", "_")),
 	}
 	if m := flags["module"]; m != "" {
 		d.Module = m
@@ -66,16 +66,16 @@ func cmdNew(args []string) error {
 		return err
 	}
 	fmt.Printf("created %s/\n", dir)
-	if d.Replace == "" {
-		fmt.Println("note: Graft is not published yet, so go.mod requires v0.1.0 without a replace.")
-		fmt.Println("      re-run with --replace <path to your Graft checkout> to build it locally.")
-		return nil
-	}
 	tidy := exec.Command("go", "mod", "tidy")
 	tidy.Dir = dir
 	tidy.Stderr = os.Stderr
 	if err := tidy.Run(); err != nil {
 		fmt.Println("warning: go mod tidy failed; run it yourself:", err)
+		if d.Replace == "" {
+			fmt.Printf("      go.mod requires Graft %s; if the repository is private, set GOPRIVATE=github.com/Octophyn/*\n", d.GraftVersion)
+			fmt.Println("      and git credentials, or re-run with --replace <path to your Graft checkout>.")
+			return nil
+		}
 	}
 	if abs, err := filepath.Abs(dir); err == nil {
 		if err := cmdGenerate([]string{abs + "/..."}); err != nil { // generated binders + docs from comments
