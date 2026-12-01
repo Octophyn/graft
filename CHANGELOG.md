@@ -9,6 +9,21 @@ compatibility promise once they reach `v1.0.0` (see `STABILITY.md`). The other
 modules are pre-1.0 and may change in a minor release; such changes are listed
 here, and `graft upgrade` reports the ones it can detect in your code.
 
+## 2026-12-01: dependency security fixes
+
+`otel/v0.0.2`, `rpc/v0.0.2`, `messaging/kafka/v0.0.2`, `messaging/nats/v0.0.2`,
+`security/passwordx/v0.0.2`, `security/webauthn/v0.0.2`. No API or behaviour
+change. Upgrade with `go get github.com/Octophyn/graft/<module>@v0.0.2`.
+
+- `golang.org/x/net` v0.63.0 in `otel` and `rpc`: fixes GO-2026-6603,
+  GO-2026-6610, GO-2026-6611, GO-2026-6612, GO-2026-6617, GO-2026-6860 and
+  GO-2026-6866, of which govulncheck found code paths reaching nine.
+- `golang.org/x/crypto` v0.59.0 in `messaging/kafka`, `messaging/nats`,
+  `security/passwordx` and `security/webauthn`, and
+  `github.com/klauspost/compress` v1.20.5 in `messaging/nats`: advisories on
+  the required versions (GO-2026-5013 to 5033, 5932, 6303, 6354, 6355, 6865),
+  none reachable from Graft's code.
+
 ## v0.0.1 (2026-12-01)
 
 First release: every published module is tagged `v0.0.1` (`v0.0.1`,

@@ -268,7 +268,7 @@ func TestStaleOrForgedCookiesAreAnonymousNotErrors(t *testing.T) {
 		"__Host-graft_session=short",
 		"__Host-graft_session=" + strings.Repeat("A", 42) + "/",
 	} {
-		if code, body, _ := e.do(t, "GET", "/open", "Cookie", c); code != 200 || strings.Contains(body, "ada") {
+		if code, body, _ := e.do(t, "GET", "/open", "Cookie", c); code != 200 || !strings.Contains(body, `"subject":""`) {
 			t.Fatalf("a public page must load for a stale cookie: %d %s", code, body)
 		}
 		if code, _, _ := e.do(t, "GET", "/me", "Cookie", c); code != 401 {
