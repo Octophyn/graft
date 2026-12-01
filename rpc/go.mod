@@ -6,8 +6,8 @@ require (
 	github.com/Octophyn/graft v0.0.1
 	github.com/Octophyn/graft/resilience v0.0.1
 	github.com/Octophyn/graft/web v0.0.1
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20260526163538-3dc84a4a5aaa
-	google.golang.org/grpc v1.83.2
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20260817212433-ac3dfec99bb1
+	google.golang.org/grpc v1.85.0
 	google.golang.org/protobuf v1.36.12
 )
 
