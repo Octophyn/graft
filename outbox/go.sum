@@ -1,11 +1,11 @@
 filippo.io/edwards25519 v1.2.0 h1:crnVqOiS4jqYleHd9vaKZ+HKtHfllngJIiOpNpoJsjo=
 filippo.io/edwards25519 v1.2.0/go.mod h1:xzAOLCNug/yB62zG1bQ8uziwrIqIuxhctzJT18Q77mc=
-github.com/Octophyn/graft v0.0.1 h1:mulGuYwftWcltK6GDfjNb9TOcW1m5f+FSB1Mq/NmCJE=
-github.com/Octophyn/graft v0.0.1/go.mod h1:7Co64/ZgmV8heAirNUtZwC+Lut3s86Vxra9Zhc1tk7I=
-github.com/Octophyn/graft/db v0.0.1 h1:o5G0cZwx8/qsRm4/k95ISL41fMYR3Y8JrUyHOOwQZcQ=
-github.com/Octophyn/graft/db v0.0.1/go.mod h1:wAm09glH9Ex67DhEZzgLLEOssN0GmBCXGKX7Dv8TVKc=
-github.com/Octophyn/graft/messaging v0.0.1 h1:SAUF53E+pajLthBdFNqM7DqKu3pkHVoOnxz8BC61dW0=
-github.com/Octophyn/graft/messaging v0.0.1/go.mod h1:EQt7gWUpUjSO68A6rih1rUvHGF6rg1Rdgiebtl0qLlo=
+github.com/Octophyn/graft v0.0.2 h1:8lvzyzpBYkG2mji2T99pzivwinvQ0I0jhZw4nZpfq34=
+github.com/Octophyn/graft v0.0.2/go.mod h1:BKdCT2rgHkAC1Ytq6R9zVmMrRgCCYz3+7viYVcOogb0=
+github.com/Octophyn/graft/db v0.0.2 h1:1zP/ykPdxPqtg3vnI4qE8g6Qe2jFeaR9hDnpU33pVek=
+github.com/Octophyn/graft/db v0.0.2/go.mod h1:HAtmveg+a4ZF0xz23HDHvsILb7Ud4bQoy3m1nvogUXo=
+github.com/Octophyn/graft/messaging v0.0.2 h1:2ryxmvfozvivJaQOCfHTjLODAbz0mbpBUNYQQf28TYs=
+github.com/Octophyn/graft/messaging v0.0.2/go.mod h1:uTPoIz79KDzZIZpffpOUT3OybnDtef7Ori9OI+Xr+uE=
 github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=
 github.com/dustin/go-humanize v1.1.0/go.mod h1:hc1CvRkJMsgxqjmjMQF3QNRAZBwY8AXBAzKYoSX9sFI=
 github.com/go-sql-driver/mysql v1.11.0 h1:0dFnuu2mR7g+8Smo/rL18y1WnTLgVrHttzSahf20Gb4=

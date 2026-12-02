@@ -3,9 +3,9 @@ module github.com/Octophyn/graft/outbox
 go 1.27.4
 
 require (
-	github.com/Octophyn/graft v0.0.1
-	github.com/Octophyn/graft/db v0.0.1
-	github.com/Octophyn/graft/messaging v0.0.1
+	github.com/Octophyn/graft v0.0.2
+	github.com/Octophyn/graft/db v0.0.2
+	github.com/Octophyn/graft/messaging v0.0.2
 	github.com/go-sql-driver/mysql v1.11.0
 	modernc.org/sqlite v1.64.0
 )
