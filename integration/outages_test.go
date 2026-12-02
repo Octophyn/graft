@@ -242,3 +242,101 @@ func TestNATSRestartUnderLiveClients(t *testing.T) {
 	defer b.Close(context.Background())
 	brokerSurvivesRestart(t, b, "graft-it-nats")
 }
+
+// survivesNodeLoss publishes and consumes on a 3-node cluster while one node
+// is killed and, later, started again. With every topic or stream replicated
+// three times, the other two nodes keep serving: publishing may pause while a
+// new leader is elected, and every acknowledged message is delivered.
+func survivesNodeLoss(t *testing.T, b messaging.Broker, node string) {
+	t.Helper()
+	ctx := context.Background()
+	topic := messagingtest.Topic(t)
+	var mu sync.Mutex
+	got := map[int]int{}
+	sub, err := b.Subscribe(ctx, messaging.SubscribeSpec{Topic: topic, Group: "node-loss", StartAt: messaging.Earliest},
+		func(_ context.Context, d messaging.Delivery) {
+			n, _ := strconv.Atoi(string(d.Message.Body))
+			mu.Lock()
+			got[n]++
+			mu.Unlock()
+			_ = d.Ack()
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sub.Close(context.Background())
+	acked := map[int]bool{}
+	next := 0
+	var lastOK time.Time
+	var longestGap time.Duration
+	publish := func() bool {
+		n := next
+		next++
+		pctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		if err := b.Publish(pctx, messaging.Message{Topic: topic, Key: strconv.Itoa(n % 8), Body: []byte(strconv.Itoa(n))}); err != nil {
+			return false
+		}
+		now := time.Now()
+		if !lastOK.IsZero() && now.Sub(lastOK) > longestGap {
+			longestGap = now.Sub(lastOK)
+		}
+		lastOK, acked[n] = now, true
+		return true
+	}
+	// A fresh cluster creates the topic (and the group's offsets topic) with
+	// three replicas and elects their leaders before the first publish lands.
+	eventually(t, "the first publish to the healthy cluster", 60*time.Second, publish)
+	lastOK = time.Time{}
+	for range 200 {
+		if !publish() {
+			t.Fatal("publishing to the healthy cluster failed")
+		}
+	}
+	longestGap = 0
+	restart := outage(t, node)
+	lost := 0
+	for end := time.Now().Add(15 * time.Second); time.Now().Before(end); {
+		if !publish() {
+			lost++
+		}
+	}
+	if time.Since(lastOK) > 5*time.Second {
+		t.Fatalf("publishing stopped with one node of three down (last success %v ago)", time.Since(lastOK).Round(time.Millisecond))
+	}
+	restart()
+	for range 200 {
+		publish()
+	}
+	eventually(t, "every acknowledged message is consumed", 120*time.Second, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		for n := range acked {
+			if got[n] == 0 {
+				return false
+			}
+		}
+		return true
+	})
+	t.Logf("%d acknowledged and delivered; %d publishes failed while %s was down; longest pause between acknowledgements %v",
+		len(acked), lost, node, longestGap.Round(10*time.Millisecond))
+}
+
+func TestKafkaClusterSurvivesLosingABroker(t *testing.T) {
+	b, err := kafka.New(kafka.Options{Brokers: strings.Split(need(t, "GRAFT_IT_KAFKA_CLUSTER_BROKERS"), ","), Partitions: 4,
+		ReplicationFactor: 3, AckInterval: 100 * time.Millisecond, SessionTimeout: 6 * time.Second, Logger: quiet})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close(context.Background())
+	survivesNodeLoss(t, b, "graft-it-kafka-c1")
+}
+
+func TestNATSClusterSurvivesLosingANode(t *testing.T) {
+	b, err := gnats.New(gnats.Options{URL: need(t, "GRAFT_IT_NATS_CLUSTER_URLS"), Partitions: 4, Replicas: 3, AckWait: 2 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close(context.Background())
+	survivesNodeLoss(t, b, "graft-it-nats-c1")
+}
