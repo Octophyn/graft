@@ -20,6 +20,11 @@ import (
 //	  nats:
 //	    url: nats://nats-1:4222,nats://nats-2:4222
 //	    partitions: 8
+//
+// Connections can use TLS (with a private CA and client certificates) and
+// one kind of credentials below. For anything else (credentials from a secret
+// manager or callbacks, a custom dialer, any nats.go option) build the Options
+// with OptionsFromSection and add to Options.Connect in code, or use DriverWith.
 type Config struct {
 	URL           string        `validate:"required"`
 	Partitions    int           `default:"4" validate:"min=1,max=1024"`
@@ -36,12 +41,14 @@ type Config struct {
 	TLSCertFile   string `config:"tls_cert_file"`
 	TLSKeyFile    string `config:"tls_key_file"`
 	TLSServerName string `config:"tls_server_name"`
-	// Credentials: at most one of user and password, token, or creds_file
-	// (a .creds file holding a user JWT and NKey seed).
-	User      string
-	Password  string `secret:"true"`
-	Token     string `secret:"true"`
-	CredsFile string `config:"creds_file"`
+	// Credentials: at most one of user and password, token, creds_file (a
+	// .creds file holding a user JWT and NKey seed, for decentralised auth) or
+	// nkey_seed_file (a file holding a user NKey seed, "SU...").
+	User         string
+	Password     string `secret:"true"`
+	Token        string `secret:"true"`
+	CredsFile    string `config:"creds_file"`
+	NKeySeedFile string `config:"nkey_seed_file"`
 }
 
 // FromConfig builds the broker from the "messaging.nats" section. Pass it to
@@ -53,16 +60,36 @@ func FromConfig(c *config.Config, log *slog.Logger) (messaging.Broker, error) {
 // FromSection builds the broker from any configuration section shaped like
 // Config, for applications that keep several NATS clusters.
 func FromSection(c *config.Config, section string, log *slog.Logger) (messaging.Broker, error) {
-	cfg, err := config.Bind[Config](c, section)
+	o, err := OptionsFromSection(c, section)
 	if err != nil {
 		return nil, err
 	}
+	return New(o)
+}
+
+// OptionsFromSection reads a configuration section shaped like Config into
+// Options without connecting, so code can add to it before calling New:
+// credentials the configuration cannot express, a dialer, any nats.go option.
+//
+//	messaging.WithBrokerFunc(func(c *config.Config, log *slog.Logger) (messaging.Broker, error) {
+//	    o, err := nats.OptionsFromSection(c, "messaging.nats")
+//	    if err != nil {
+//	        return nil, err
+//	    }
+//	    o.Connect = append(o.Connect, natsgo.UserJWT(fetchJWT, sign))
+//	    return nats.New(o)
+//	})
+func OptionsFromSection(c *config.Config, section string) (Options, error) {
+	cfg, err := config.Bind[Config](c, section)
+	if err != nil {
+		return Options{}, err
+	}
 	connect, err := connectOptions(cfg)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", section, err)
+		return Options{}, fmt.Errorf("%s: %w", section, err)
 	}
-	return New(Options{URL: cfg.URL, Partitions: cfg.Partitions, SubjectPrefix: cfg.SubjectPrefix,
-		AckWait: cfg.AckWait, MaxAge: cfg.MaxAge, Replicas: cfg.Replicas, Memory: cfg.Memory, Connect: connect})
+	return Options{URL: cfg.URL, Partitions: cfg.Partitions, SubjectPrefix: cfg.SubjectPrefix,
+		AckWait: cfg.AckWait, MaxAge: cfg.MaxAge, Replicas: cfg.Replicas, Memory: cfg.Memory, Connect: connect}, nil
 }
 
 // connectOptions turns the TLS and credential settings into nats.go options.
@@ -95,8 +122,16 @@ func connectOptions(cfg Config) ([]natsgo.Option, error) {
 		kinds++
 		opts = append(opts, natsgo.UserCredentials(cfg.CredsFile))
 	}
+	if cfg.NKeySeedFile != "" {
+		opt, err := natsgo.NkeyOptionFromSeed(cfg.NKeySeedFile)
+		if err != nil {
+			return nil, fmt.Errorf("nkey_seed_file: %w", err)
+		}
+		kinds++
+		opts = append(opts, opt)
+	}
 	if kinds > 1 {
-		return nil, errors.New("set one kind of credentials: user and password, token, or creds_file")
+		return nil, errors.New("set one kind of credentials: user and password, token, creds_file or nkey_seed_file")
 	}
 	return opts, nil
 }
