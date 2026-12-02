@@ -11,6 +11,14 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+## 2026-12-03: v0.0.2 of every module
+
+Every published module is released one patch up: `v0.0.2`, and `v0.0.3` for
+`messaging/kafka`, `messaging/nats`, `otel`, `rpc`, `security/passwordx` and
+`security/webauthn`. All carry the dependency updates below; the changes
+listed here are in `messaging/kafka`, `messaging/nats`, `cache/redis`, `db`,
+`jobs` and the CLI. `graft new` requires Graft `v0.0.2`.
+
 Connection modes: every driver can now be configured for more kinds of
 connection, and code can add anything configuration cannot express.
 
@@ -65,6 +73,11 @@ connection, and code can add anything configuration cannot express.
   validated by the broker), a SASL mechanism added in code, Postgres with a
   password from a connector, MySQL over verified TLS, Redis Cluster and
   Sentinel. `scripts/services.sh up` starts the extra listeners and nodes.
+
+- **Dependencies:** every module's external dependencies are at their latest
+  compatible versions (among them golang-jwt 5.4.0, franz-go 1.22.4, modernc
+  sqlite 1.64.0, the MongoDB driver 2.10.1, quic-go 0.66.0, protobuf 1.36.12
+  and grpc-gateway 2.34.0). No dependency has a known advisory.
 
 ## 2026-12-01: dependency security fixes
 

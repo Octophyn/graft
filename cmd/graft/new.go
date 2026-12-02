@@ -47,7 +47,7 @@ func cmdNew(args []string) error {
 	goVer := strings.TrimPrefix(runtime.Version(), "go")
 	d := projectData{
 		Name: name, Module: name, GoVersion: goVer, GoMinor: majorMinor(goVer),
-		GraftVersion: "v0.0.1", EnvPrefix: strings.ToUpper(strings.ReplaceAll(name, "-", "_")),
+		GraftVersion: "v0.0.2", EnvPrefix: strings.ToUpper(strings.ReplaceAll(name, "-", "_")),
 	}
 	if m := flags["module"]; m != "" {
 		d.Module = m
