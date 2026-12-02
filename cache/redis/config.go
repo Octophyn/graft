@@ -17,6 +17,11 @@ import (
 //	    password: ${REDIS_PASSWORD}
 //	    key_prefix: "billing:"
 //	    tls_ca_file: /etc/redis-ca.pem  # a private CA; any tls_* key turns TLS on
+//
+// One address is a single server; several are a Redis Cluster; with
+// master_name they are Sentinels. For anything else (credentials from a
+// secret manager, a custom dialer, any go-redis option) build the Options
+// with OptionsFromSection and set Options.Client in code, or use DriverWith.
 type Config struct {
 	Addrs      []string `validate:"required"`
 	MasterName string   `config:"master_name"`
@@ -46,9 +51,21 @@ func FromConfig(c *config.Config, _ *slog.Logger) (*Store, error) {
 // FromSection builds the store from any configuration section shaped like
 // Config, for applications that keep several Redis connections.
 func FromSection(c *config.Config, section string) (*Store, error) {
-	cfg, err := config.Bind[Config](c, section)
+	o, err := OptionsFromSection(c, section)
 	if err != nil {
 		return nil, err
+	}
+	return New(o)
+}
+
+// OptionsFromSection reads a configuration section shaped like Config into
+// Options without connecting, so code can adjust them before calling New, or
+// build its own client from them (Options.UniversalOptions) and set
+// Options.Client.
+func OptionsFromSection(c *config.Config, section string) (Options, error) {
+	cfg, err := config.Bind[Config](c, section)
+	if err != nil {
+		return Options{}, err
 	}
 	o := Options{Addrs: cfg.Addrs, MasterName: cfg.MasterName, Username: cfg.Username, Password: cfg.Password,
 		DB: cfg.DB, KeyPrefix: cfg.KeyPrefix, PoolSize: cfg.PoolSize,
@@ -57,9 +74,9 @@ func FromSection(c *config.Config, section string) (*Store, error) {
 	if cfg.TLS || files.Set() {
 		tc, err := tlsfiles.Client(files)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", section, err)
+			return Options{}, fmt.Errorf("%s: %w", section, err)
 		}
 		o.TLS = tc
 	}
-	return New(o)
+	return o, nil
 }

@@ -41,6 +41,11 @@ type Options struct {
 	// DialTimeout, ReadTimeout and WriteTimeout bound each operation's I/O
 	// (defaults 5s, 3s, 3s). A cache that hangs is worse than one that misses.
 	DialTimeout, ReadTimeout, WriteTimeout time.Duration
+	// Customize adjusts the go-redis options before the client is created:
+	// a credentials provider (rotating passwords, cloud IAM tokens), a custom
+	// dialer, hooks, any go-redis setting the fields above do not cover.
+	// Ignored when Client is set.
+	Customize func(*goredis.UniversalOptions)
 	// Client uses a ready client instead of connecting from the fields above.
 	// The store then does not close it.
 	Client goredis.UniversalClient
@@ -65,13 +70,22 @@ func New(o Options) (*Store, error) {
 	if len(o.Addrs) == 0 {
 		return nil, errors.New("redis: at least one address is required")
 	}
-	uo := &goredis.UniversalOptions{
+	uo := o.UniversalOptions()
+	if o.Customize != nil {
+		o.Customize(uo)
+	}
+	return &Store{c: goredis.NewUniversalClient(uo), prefix: o.KeyPrefix, owns: true}, nil
+}
+
+// UniversalOptions returns the go-redis options New connects with, to build a
+// client of your own from the same settings.
+func (o Options) UniversalOptions() *goredis.UniversalOptions {
+	return &goredis.UniversalOptions{
 		Addrs: o.Addrs, MasterName: o.MasterName, Username: o.Username, Password: o.Password,
 		DB: o.DB, TLSConfig: o.TLS, PoolSize: o.PoolSize,
 		DialTimeout: dflt(o.DialTimeout, 5*time.Second), ReadTimeout: dflt(o.ReadTimeout, 3*time.Second),
 		WriteTimeout: dflt(o.WriteTimeout, 3*time.Second),
 	}
-	return &Store{c: goredis.NewUniversalClient(uo), prefix: o.KeyPrefix, owns: true}, nil
 }
 
 func dflt(v, d time.Duration) time.Duration {
