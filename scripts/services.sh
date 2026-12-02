@@ -14,7 +14,9 @@
 # tests create, OAUTHBEARER with tokens from Keycloak) and a NATS with TLS,
 # client verification and a user and password. The Redis Cluster (3 masters)
 # and Sentinel (a master and one sentinel) use host networking so the
-# addresses they announce are the ones clients dial.
+# addresses they announce are the ones clients dial. A 3-broker Kafka cluster
+# (KRaft, replication factor 3, min.insync.replicas 2) and a 3-node NATS
+# JetStream cluster run on the graft-it network, for tests that kill a node.
 set -euo pipefail
 
 PG_PORT=${GRAFT_IT_PG_PORT:-55432}
@@ -30,6 +32,8 @@ NATS_TLS_PORT=${GRAFT_IT_NATS_TLS_PORT:-54223}
 REDIS_CLUSTER_PORTS=${GRAFT_IT_REDIS_CLUSTER_PORTS:-47001 47002 47003} # cluster bus: port + 10000
 REDIS_SENTINEL_MASTER_PORT=${GRAFT_IT_REDIS_SENTINEL_MASTER_PORT:-57010}
 REDIS_SENTINEL_PORT=${GRAFT_IT_REDIS_SENTINEL_PORT:-57020}
+KAFKA_CLUSTER_PORTS=${GRAFT_IT_KAFKA_CLUSTER_PORTS:-59101 59102 59103}
+NATS_CLUSTER_PORTS=${GRAFT_IT_NATS_CLUSTER_PORTS:-54231 54232 54233}
 CERTS=${GRAFT_IT_CERTS:-$(cd "$(dirname "$0")" && pwd)/.it-certs}
 IMG_PG=${IMG_PG:-docker.io/library/postgres:17-alpine}
 IMG_MY=${IMG_MY:-docker.io/library/mysql:8.4}
@@ -92,7 +96,8 @@ wait_for() { # description command...
 
 up() {
   certs
-  # Identity provider: realm "graft" from keycloak-realm.json (clients graft-it and graft-api).
+  # Identity provider: realm "graft" from keycloak-realm.json (clients graft-it, graft-api and
+  # graft-web, which logs user alice in with the authorization code flow and PKCE).
   # Started first: Kafka fetches its signing keys to validate OAUTHBEARER tokens,
   # over a network the two share (Keycloak's published port is on the host's
   # loopback, which containers cannot reach).
@@ -140,6 +145,28 @@ up() {
     -e KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1 -e KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0 \
     -e KAFKA_NUM_PARTITIONS=4 "$IMG_KAFKA"
   run graft-it-nats -p 127.0.0.1:$NATS_PORT:4222 "$IMG_NATS" -js
+  local i=0 voters="" routes=""
+  for p in $KAFKA_CLUSTER_PORTS; do i=$((i+1)); voters+="${voters:+,}$i@graft-it-kafka-c$i:9093"; done
+  i=0
+  for p in $KAFKA_CLUSTER_PORTS; do
+    i=$((i+1))
+    run graft-it-kafka-c$i --network graft-it -p 127.0.0.1:$p:9092 -e CLUSTER_ID=graft-it-cluster-0001 \
+      -e KAFKA_NODE_ID=$i -e KAFKA_PROCESS_ROLES=broker,controller -e KAFKA_CONTROLLER_QUORUM_VOTERS=$voters \
+      -e KAFKA_LISTENERS=EXTERNAL://:9092,CONTROLLER://:9093,INTERNAL://:19092 \
+      -e KAFKA_ADVERTISED_LISTENERS=EXTERNAL://127.0.0.1:$p,INTERNAL://graft-it-kafka-c$i:19092 \
+      -e KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT,INTERNAL:PLAINTEXT \
+      -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER -e KAFKA_INTER_BROKER_LISTENER_NAME=INTERNAL \
+      -e KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=3 -e KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=3 \
+      -e KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=2 -e KAFKA_MIN_INSYNC_REPLICAS=2 -e KAFKA_DEFAULT_REPLICATION_FACTOR=3 \
+      -e KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0 -e KAFKA_NUM_PARTITIONS=4 "$IMG_KAFKA"
+  done
+  for n in 1 2 3; do routes+="${routes:+,}nats://graft-it-nats-c$n:6222"; done
+  i=0
+  for p in $NATS_CLUSTER_PORTS; do
+    i=$((i+1))
+    run graft-it-nats-c$i --network graft-it -p 127.0.0.1:$p:4222 "$IMG_NATS" -js -sd /data -n c$i \
+      --cluster_name graft --cluster nats://0.0.0.0:6222 --routes "$routes" --no_advertise
+  done
   run graft-it-nats-tls -p 127.0.0.1:$NATS_TLS_PORT:4222 -v "$CERTS:/certs:ro,z" "$IMG_NATS" -c /certs/nats.conf
   if [[ -f "$(dirname "$0")/otel-collector.yaml" ]]; then
     run graft-it-otel -p 127.0.0.1:$OTLP_PORT:4318 -v "$(cd "$(dirname "$0")" && pwd)/otel-collector.yaml:/etc/otelcol/config.yaml:ro,Z" "$IMG_OTEL" --config /etc/otelcol/config.yaml
@@ -163,13 +190,24 @@ up() {
   wait_for redis-cluster-ok bash -c "podman exec graft-it-redis-c${REDIS_CLUSTER_PORTS%% *} redis-cli -p ${REDIS_CLUSTER_PORTS%% *} cluster info | grep -q cluster_state:ok"
   wait_for redis-sentinel bash -c "podman exec graft-it-redis-sentinel redis-cli -p $REDIS_SENTINEL_PORT sentinel get-master-addr-by-name graft | grep -q 127.0.0.1"
   wait_for mysql-tls bash -c "echo | openssl s_client -starttls mysql -connect 127.0.0.1:$MY_PORT -CAfile $CERTS/ca.pem 2>&1 | grep -q 'Verify return code: 0'"
+  i=0
+  for p in $KAFKA_CLUSTER_PORTS; do
+    i=$((i+1))
+    wait_for kafka-c$i bash -c "podman logs graft-it-kafka-c$i 2>&1 | grep -q 'Kafka Server started' && echo > /dev/tcp/127.0.0.1/$p"
+  done
+  i=0
+  for p in $NATS_CLUSTER_PORTS; do
+    i=$((i+1))
+    wait_for nats-c$i bash -c "echo > /dev/tcp/127.0.0.1/$p"
+  done
   env
 }
 
 down() {
   # shellcheck disable=SC2046
   podman rm -f graft-it-postgres graft-it-mysql graft-it-redis graft-it-kafka graft-it-nats graft-it-nats-tls graft-it-otel graft-it-keycloak \
-    $(printf 'graft-it-redis-c%s ' $REDIS_CLUSTER_PORTS) graft-it-redis-sm graft-it-redis-sentinel >/dev/null 2>&1 || true
+    $(printf 'graft-it-redis-c%s ' $REDIS_CLUSTER_PORTS) graft-it-redis-sm graft-it-redis-sentinel \
+    graft-it-kafka-c1 graft-it-kafka-c2 graft-it-kafka-c3 graft-it-nats-c1 graft-it-nats-c2 graft-it-nats-c3 >/dev/null 2>&1 || true
   podman network rm graft-it >/dev/null 2>&1 || true
   echo stopped
 }
@@ -192,6 +230,8 @@ export GRAFT_IT_MYSQL_TLS_DSN="root:graft@tcp(127.0.0.1:$MY_PORT)/graft?parseTim
 export GRAFT_IT_REDIS_CLUSTER_ADDRS="$(printf '127.0.0.1:%s,' $REDIS_CLUSTER_PORTS | sed 's/,$//')"
 export GRAFT_IT_REDIS_SENTINEL_ADDR="127.0.0.1:$REDIS_SENTINEL_PORT"
 export GRAFT_IT_REDIS_SENTINEL_MASTER="graft"
+export GRAFT_IT_KAFKA_CLUSTER_BROKERS="$(printf '127.0.0.1:%s,' $KAFKA_CLUSTER_PORTS | sed 's/,$//')"
+export GRAFT_IT_NATS_CLUSTER_URLS="$(printf 'nats://127.0.0.1:%s,' $NATS_CLUSTER_PORTS | sed 's/,$//')"
 EOT
 }
 

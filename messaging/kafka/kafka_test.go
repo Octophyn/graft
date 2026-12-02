@@ -2,6 +2,7 @@ package kafka
 
 import (
 	"context"
+	"errors"
 	"github.com/Octophyn/graft/config"
 	"strconv"
 	"sync"
@@ -270,5 +271,29 @@ func TestConfiguredBroker(t *testing.T) {
 	}
 	if _, err := FromConfig(config.FromMap(map[string]any{}), nil); err == nil {
 		t.Fatal("messaging.kafka.brokers is required")
+	}
+}
+
+// Publish returns the context's error when it ends first, and publishing
+// nothing is a no-op. (The hang this guards against needs a broker that was
+// connected and then died: integration's TestKafkaRestartUnderLiveClients.)
+func TestPublishHonoursTheContextWhenBrokersAreDown(t *testing.T) {
+	b, err := New(Options{Brokers: []string{"127.0.0.1:1"}, DisableTopicCreation: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close(context.Background())
+	if err := b.Publish(context.Background()); err != nil {
+		t.Fatalf("publishing nothing: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	err = b.Publish(ctx, messaging.Message{Topic: "t", Body: []byte("x")})
+	if err == nil || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("want the context's error, got %v", err)
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Fatalf("Publish returned after %v, long after its 500ms deadline", d)
 	}
 }
