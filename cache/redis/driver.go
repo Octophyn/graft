@@ -2,6 +2,7 @@ package redis
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/Octophyn/graft/cache"
 )
@@ -23,12 +24,42 @@ const DriverName = "redis"
 //	    password: ${REDIS_PASSWORD}
 func Driver() cache.ModuleOption { return cache.WithDriver(driver{}) }
 
-type driver struct{}
+// DriverWith registers the "redis" driver like Driver, and calls customize
+// with each instance's Options (read from its configuration section) before
+// connecting. It is the place for what configuration cannot express:
+// credentials from a secret manager or a cloud IAM token (Options.Customize
+// with a go-redis CredentialsProvider), a custom dialer, or a client of your
+// own (Options.Client). in.Instance tells the instances apart; in.Config gives
+// access to your own keys.
+//
+//	redis.DriverWith(func(in cache.OpenInput, o *redis.Options) error {
+//	    o.Customize = func(u *goredis.UniversalOptions) { u.CredentialsProviderContext = iamToken }
+//	    return nil
+//	})
+func DriverWith(customize func(in cache.OpenInput, o *Options) error) cache.ModuleOption {
+	if customize == nil {
+		panic("redis: DriverWith needs a function")
+	}
+	return cache.WithDriver(driver{customize: customize})
+}
+
+type driver struct {
+	customize func(cache.OpenInput, *Options) error
+}
 
 func (driver) Name() string { return DriverName }
 
-func (driver) Open(_ context.Context, in cache.OpenInput) (cache.Backend, error) {
-	s, err := FromSection(in.Config, in.Section(DriverName))
+func (d driver) Open(_ context.Context, in cache.OpenInput) (cache.Backend, error) {
+	o, err := OptionsFromSection(in.Config, in.Section(DriverName))
+	if err != nil {
+		return nil, err
+	}
+	if d.customize != nil {
+		if err := d.customize(in, &o); err != nil {
+			return nil, fmt.Errorf("%s: %w", in.Section(DriverName), err)
+		}
+	}
+	s, err := New(o)
 	if err != nil {
 		return nil, err
 	}

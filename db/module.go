@@ -17,6 +17,7 @@ type moduleOpts struct {
 	dialects    []dialectReg
 	errs        []error
 	cfg         *Config
+	connector   ConnectorFunc
 }
 
 // WithConfig supplies the default database's settings in code instead of the
@@ -55,9 +56,13 @@ func Module(opts ...ModuleOption) graft.Module {
 	}
 	return graft.NewModule("db",
 		cfgItem,
-		graft.Supply(o.migrations, DatasourceSet{specs: o.datasources, errs: o.errs}),
+		graft.Supply(o.migrations, DatasourceSet{specs: o.datasources, errs: o.errs, connector: o.connector}),
 		graft.Provide(func(cfg Config, log *slog.Logger, info graft.Info, set MigrationSet) (*DB, error) {
-			return New(cfg, log, info.Profile, set)
+			conn, err := connectorFor(o.connector, ConnectInput{Datasource: DefaultDatasource, Config: cfg})
+			if err != nil {
+				return nil, err
+			}
+			return openDB(cfg, log, info.Profile, set, conn)
 		}),
 		graft.Provide(NewDatasources),
 	)

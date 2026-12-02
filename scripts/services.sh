@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Real backing services for the integration tests, run with podman.
 #
-#   scripts/services.sh up      # start postgres, mysql, redis, kafka, nats (+ a TLS nats), otel collector, keycloak
+#   scripts/services.sh up      # start postgres, mysql, redis (+ cluster, sentinel), kafka, nats (+ a TLS nats), otel collector, keycloak
 #   scripts/services.sh down    # stop and remove them
 #   scripts/services.sh env     # print the GRAFT_IT_* variables the tests read
 #   scripts/services.sh status
@@ -9,9 +9,12 @@
 # Containers are named graft-it-* and bind 127.0.0.1 only. Credentials are
 # throwaway test values. `up` also writes a throwaway CA and certificates
 # (scripts/.it-certs, gitignored) for the TLS listeners: Postgres with ssl on,
-# Redis on a TLS port that requires client certificates, Kafka on a SASL_SSL
-# listener (PLAIN, user graft) and a NATS with TLS, client verification and a
-# user and password.
+# Redis on a TLS port that requires client certificates, MySQL with TLS, Kafka
+# on a SASL_SSL listener (PLAIN for user graft, SCRAM-SHA-512 for users the
+# tests create, OAUTHBEARER with tokens from Keycloak) and a NATS with TLS,
+# client verification and a user and password. The Redis Cluster (3 masters)
+# and Sentinel (a master and one sentinel) use host networking so the
+# addresses they announce are the ones clients dial.
 set -euo pipefail
 
 PG_PORT=${GRAFT_IT_PG_PORT:-55432}
@@ -24,6 +27,9 @@ KC_PORT=${GRAFT_IT_KEYCLOAK_PORT:-58180}
 REDIS_TLS_PORT=${GRAFT_IT_REDIS_TLS_PORT:-56380}
 KAFKA_SASL_PORT=${GRAFT_IT_KAFKA_SASL_PORT:-59094}
 NATS_TLS_PORT=${GRAFT_IT_NATS_TLS_PORT:-54223}
+REDIS_CLUSTER_PORTS=${GRAFT_IT_REDIS_CLUSTER_PORTS:-47001 47002 47003} # cluster bus: port + 10000
+REDIS_SENTINEL_MASTER_PORT=${GRAFT_IT_REDIS_SENTINEL_MASTER_PORT:-57010}
+REDIS_SENTINEL_PORT=${GRAFT_IT_REDIS_SENTINEL_PORT:-57020}
 CERTS=${GRAFT_IT_CERTS:-$(cd "$(dirname "$0")" && pwd)/.it-certs}
 IMG_PG=${IMG_PG:-docker.io/library/postgres:17-alpine}
 IMG_MY=${IMG_MY:-docker.io/library/mysql:8.4}
@@ -40,8 +46,8 @@ run() { # name args...
 }
 
 # certs writes a CA, a server certificate for 127.0.0.1/localhost and a client
-# certificate, plus what Kafka's image wants (a PKCS#12 keystore, its
-# password, a JAAS file). The files are world-readable: the services run as
+# certificate, plus what Kafka's image wants (a PKCS#12 keystore and its
+# password). The files are world-readable: the services run as
 # their own users inside the containers, and the keys are throwaway.
 certs() {
   # Mounted into several containers: the SELinux label must be shared
@@ -64,7 +70,6 @@ certs() {
     done
     openssl pkcs12 -export -in server.pem -inkey server-key.pem -certfile ca.pem -name kafka -passout pass:graft-it -out kafka.p12
     printf graft-it > kafka-pass
-    printf 'KafkaServer {\n  org.apache.kafka.common.security.plain.PlainLoginModule required\n  user_graft="graft-secret";\n};\n' > kafka-jaas.conf
     cat > nats.conf <<'NATS'
 port: 4222
 tls { cert_file: "/certs/server.pem", key_file: "/certs/server-key.pem", ca_file: "/certs/ca.pem", verify: true }
@@ -87,21 +92,47 @@ wait_for() { # description command...
 
 up() {
   certs
+  # Identity provider: realm "graft" from keycloak-realm.json (clients graft-it and graft-api).
+  # Started first: Kafka fetches its signing keys to validate OAUTHBEARER tokens,
+  # over a network the two share (Keycloak's published port is on the host's
+  # loopback, which containers cannot reach).
+  podman network exists graft-it || podman network create graft-it >/dev/null
+  run graft-it-keycloak --network graft-it -p 127.0.0.1:$KC_PORT:8080 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
+    -e KC_HEALTH_ENABLED=true -v "$(cd "$(dirname "$0")" && pwd)/keycloak-realm.json:/opt/keycloak/data/import/graft.json:ro,Z" \
+    "$IMG_KC" start-dev --import-realm --hostname=http://127.0.0.1:$KC_PORT
   # Postgres insists its key is private to it: copy it in as its own, then start.
   run graft-it-postgres -p 127.0.0.1:$PG_PORT:5432 -e POSTGRES_PASSWORD=graft -e POSTGRES_USER=graft -e POSTGRES_DB=graft \
     -v "$CERTS:/certs:ro,z" --entrypoint sh "$IMG_PG" -c \
     'install -o postgres -m 600 /certs/server-key.pem /tmp/server.key && exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/certs/server.pem -c ssl_key_file=/tmp/server.key' 
-  run graft-it-mysql -p 127.0.0.1:$MY_PORT:3306 -e MYSQL_ROOT_PASSWORD=graft -e MYSQL_DATABASE=graft "$IMG_MY"
+  run graft-it-mysql -p 127.0.0.1:$MY_PORT:3306 -e MYSQL_ROOT_PASSWORD=graft -e MYSQL_DATABASE=graft -v "$CERTS:/certs:ro,z" "$IMG_MY" \
+    --ssl-ca=/certs/ca.pem --ssl-cert=/certs/server.pem --ssl-key=/certs/server-key.pem
+  for p in $REDIS_CLUSTER_PORTS; do
+    run graft-it-redis-c$p --network=host "$IMG_REDIS" redis-server --bind 127.0.0.1 --port $p --cluster-enabled yes \
+      --cluster-config-file /tmp/nodes.conf --appendonly no --save ""
+  done
+  run graft-it-redis-sm --network=host "$IMG_REDIS" redis-server --bind 127.0.0.1 --port $REDIS_SENTINEL_MASTER_PORT --save ""
+  run graft-it-redis-sentinel --network=host --entrypoint sh "$IMG_REDIS" -c \
+    "printf 'port $REDIS_SENTINEL_PORT\nbind 127.0.0.1\nsentinel monitor graft 127.0.0.1 $REDIS_SENTINEL_MASTER_PORT 1\n' > /tmp/s.conf && exec redis-server /tmp/s.conf --sentinel"
   run graft-it-redis -p 127.0.0.1:$REDIS_PORT:6379 -p 127.0.0.1:$REDIS_TLS_PORT:6380 -v "$CERTS:/certs:ro,z" "$IMG_REDIS" \
     redis-server --port 6379 --tls-port 6380 --tls-cert-file /certs/server.pem --tls-key-file /certs/server-key.pem \
     --tls-ca-cert-file /certs/ca.pem --tls-auth-clients yes
-  run graft-it-kafka -p 127.0.0.1:$KAFKA_PORT:9092 -p 127.0.0.1:$KAFKA_SASL_PORT:9094 -v "$CERTS:/etc/kafka/secrets:ro,z" \
+  wait_for keycloak curl -sf "http://127.0.0.1:$KC_PORT/realms/graft/.well-known/openid-configuration"
+  local jwks="http://graft-it-keycloak:8080/realms/graft/protocol/openid-connect/certs"
+  run graft-it-kafka --network graft-it -p 127.0.0.1:$KAFKA_PORT:9092 -p 127.0.0.1:$KAFKA_SASL_PORT:9094 -v "$CERTS:/etc/kafka/secrets:ro,z" \
     -e KAFKA_NODE_ID=1 -e KAFKA_PROCESS_ROLES=broker,controller \
     -e KAFKA_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093,SASL_SSL://:9094 \
     -e KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://127.0.0.1:$KAFKA_PORT,SASL_SSL://127.0.0.1:$KAFKA_SASL_PORT \
     -e KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER \
     -e KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,SASL_SSL:SASL_SSL \
-    -e KAFKA_SASL_ENABLED_MECHANISMS=PLAIN -e KAFKA_OPTS=-Djava.security.auth.login.config=/etc/kafka/secrets/kafka-jaas.conf \
+    -e KAFKA_SASL_ENABLED_MECHANISMS=PLAIN,SCRAM-SHA-512,OAUTHBEARER \
+    -e KAFKA_OPTS="-Dorg.apache.kafka.sasl.oauthbearer.allowed.urls=$jwks" \
+    -e KAFKA_LISTENER_NAME_SASL__SSL_PLAIN_SASL_JAAS_CONFIG='org.apache.kafka.common.security.plain.PlainLoginModule required user_graft="graft-secret";' \
+    -e KAFKA_LISTENER_NAME_SASL__SSL_SCRAM___SHA___512_SASL_JAAS_CONFIG='org.apache.kafka.common.security.scram.ScramLoginModule required;' \
+    -e KAFKA_LISTENER_NAME_SASL__SSL_OAUTHBEARER_SASL_JAAS_CONFIG='org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required;' \
+    -e KAFKA_LISTENER_NAME_SASL__SSL_OAUTHBEARER_SASL_SERVER_CALLBACK_HANDLER_CLASS=org.apache.kafka.common.security.oauthbearer.OAuthBearerValidatorCallbackHandler \
+    -e KAFKA_SASL_OAUTHBEARER_JWKS_ENDPOINT_URL="$jwks" \
+    -e KAFKA_SASL_OAUTHBEARER_EXPECTED_ISSUER="http://127.0.0.1:$KC_PORT/realms/graft" \
+    -e KAFKA_SASL_OAUTHBEARER_EXPECTED_AUDIENCE=graft-api \
     -e KAFKA_SSL_KEYSTORE_TYPE=PKCS12 -e KAFKA_SSL_KEYSTORE_FILENAME=kafka.p12 \
     -e KAFKA_SSL_KEY_CREDENTIALS=kafka-pass -e KAFKA_SSL_KEYSTORE_CREDENTIALS=kafka-pass \
     -e KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9093 \
@@ -113,10 +144,6 @@ up() {
   if [[ -f "$(dirname "$0")/otel-collector.yaml" ]]; then
     run graft-it-otel -p 127.0.0.1:$OTLP_PORT:4318 -v "$(cd "$(dirname "$0")" && pwd)/otel-collector.yaml:/etc/otelcol/config.yaml:ro,Z" "$IMG_OTEL" --config /etc/otelcol/config.yaml
   fi
-  # Identity provider: realm "graft" from keycloak-realm.json (clients graft-it and graft-api).
-  run graft-it-keycloak -p 127.0.0.1:$KC_PORT:8080 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
-    -e KC_HEALTH_ENABLED=true -v "$(cd "$(dirname "$0")" && pwd)/keycloak-realm.json:/opt/keycloak/data/import/graft.json:ro,Z" \
-    "$IMG_KC" start-dev --import-realm --hostname=http://127.0.0.1:$KC_PORT
   echo "waiting for services..."
   wait_for postgres podman exec graft-it-postgres pg_isready -U graft
   wait_for mysql podman exec graft-it-mysql mysqladmin ping -h 127.0.0.1 -pgraft --silent
@@ -128,11 +155,24 @@ up() {
   wait_for nats-tls bash -c "echo > /dev/tcp/127.0.0.1/$NATS_TLS_PORT"
   wait_for redis-tls bash -c "echo | openssl s_client -connect 127.0.0.1:$REDIS_TLS_PORT -CAfile $CERTS/ca.pem -cert $CERTS/client.pem -key $CERTS/client-key.pem 2>&1 | grep -q 'Verify return code: 0'"
   wait_for kafka-sasl bash -c "echo | openssl s_client -connect 127.0.0.1:$KAFKA_SASL_PORT -CAfile $CERTS/ca.pem 2>&1 | grep -q 'Verify return code: 0'"
-  wait_for keycloak curl -sf "http://127.0.0.1:$KC_PORT/realms/graft/.well-known/openid-configuration"
+  for p in $REDIS_CLUSTER_PORTS; do wait_for redis-cluster-$p podman exec graft-it-redis-c$p redis-cli -p $p ping; done
+  if ! podman exec graft-it-redis-c${REDIS_CLUSTER_PORTS%% *} redis-cli -p ${REDIS_CLUSTER_PORTS%% *} cluster info 2>/dev/null | grep -q 'cluster_state:ok'; then
+    # shellcheck disable=SC2086
+    podman exec graft-it-redis-c${REDIS_CLUSTER_PORTS%% *} redis-cli --cluster create $(printf '127.0.0.1:%s ' $REDIS_CLUSTER_PORTS) --cluster-yes >/dev/null
+  fi
+  wait_for redis-cluster-ok bash -c "podman exec graft-it-redis-c${REDIS_CLUSTER_PORTS%% *} redis-cli -p ${REDIS_CLUSTER_PORTS%% *} cluster info | grep -q cluster_state:ok"
+  wait_for redis-sentinel bash -c "podman exec graft-it-redis-sentinel redis-cli -p $REDIS_SENTINEL_PORT sentinel get-master-addr-by-name graft | grep -q 127.0.0.1"
+  wait_for mysql-tls bash -c "echo | openssl s_client -starttls mysql -connect 127.0.0.1:$MY_PORT -CAfile $CERTS/ca.pem 2>&1 | grep -q 'Verify return code: 0'"
   env
 }
 
-down() { podman rm -f graft-it-postgres graft-it-mysql graft-it-redis graft-it-kafka graft-it-nats graft-it-nats-tls graft-it-otel graft-it-keycloak >/dev/null 2>&1 || true; echo stopped; }
+down() {
+  # shellcheck disable=SC2046
+  podman rm -f graft-it-postgres graft-it-mysql graft-it-redis graft-it-kafka graft-it-nats graft-it-nats-tls graft-it-otel graft-it-keycloak \
+    $(printf 'graft-it-redis-c%s ' $REDIS_CLUSTER_PORTS) graft-it-redis-sm graft-it-redis-sentinel >/dev/null 2>&1 || true
+  podman network rm graft-it >/dev/null 2>&1 || true
+  echo stopped
+}
 
 env() {
   cat <<EOT
@@ -148,6 +188,10 @@ export GRAFT_IT_PG_TLS_DSN="postgres://graft:graft@127.0.0.1:$PG_PORT/graft?sslm
 export GRAFT_IT_REDIS_TLS_ADDR="127.0.0.1:$REDIS_TLS_PORT"
 export GRAFT_IT_KAFKA_SASL_BROKERS="127.0.0.1:$KAFKA_SASL_PORT"
 export GRAFT_IT_NATS_TLS_URL="nats://127.0.0.1:$NATS_TLS_PORT"
+export GRAFT_IT_MYSQL_TLS_DSN="root:graft@tcp(127.0.0.1:$MY_PORT)/graft?parseTime=true"
+export GRAFT_IT_REDIS_CLUSTER_ADDRS="$(printf '127.0.0.1:%s,' $REDIS_CLUSTER_PORTS | sed 's/,$//')"
+export GRAFT_IT_REDIS_SENTINEL_ADDR="127.0.0.1:$REDIS_SENTINEL_PORT"
+export GRAFT_IT_REDIS_SENTINEL_MASTER="graft"
 EOT
 }
 
