@@ -8,6 +8,7 @@ package db
 import (
 	"context"
 	stdsql "database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -60,6 +61,12 @@ var ErrPoolTimeout = errs.Unavailable("DB_POOL_TIMEOUT", "the database is busy, 
 //
 // Experimental: the parameters follow what the module wires together and may change in a minor release; use Module.
 func New(cfg Config, log *slog.Logger, profile string, migrations MigrationSet) (*DB, error) {
+	return openDB(cfg, log, profile, migrations, nil)
+}
+
+// openDB is New with an optional connector: nil opens connections with
+// sql.Open(cfg.Driver, cfg.DSN).
+func openDB(cfg Config, log *slog.Logger, profile string, migrations MigrationSet, conn driver.Connector) (*DB, error) {
 	dialect, err := dialectFor(cfg.Driver)
 	if err != nil {
 		return nil, err
@@ -70,7 +77,13 @@ func New(cfg Config, log *slog.Logger, profile string, migrations MigrationSet) 
 	if cfg.AcquireTimeout <= 0 {
 		cfg.AcquireTimeout = 3 * time.Second // a Config built by hand, not bound from configuration
 	}
-	pool, err := stdsql.Open(cfg.Driver, cfg.DSN)
+	open := func() (*stdsql.DB, error) {
+		if conn != nil {
+			return stdsql.OpenDB(conn), nil
+		}
+		return stdsql.Open(cfg.Driver, cfg.DSN)
+	}
+	pool, err := open()
 	if err != nil {
 		return nil, fmt.Errorf("db: open %q (is the driver imported?): %w", cfg.Driver, err)
 	}
@@ -78,7 +91,7 @@ func New(cfg Config, log *slog.Logger, profile string, migrations MigrationSet) 
 	pool.SetMaxIdleConns(cfg.MaxIdleConns)
 	pool.SetConnMaxLifetime(cfg.ConnMaxLifetime)
 	pool.SetConnMaxIdleTime(cfg.ConnMaxIdleTime)
-	health, err := stdsql.Open(cfg.Driver, cfg.DSN)
+	health, err := open()
 	if err != nil {
 		_ = pool.Close()
 		return nil, fmt.Errorf("db: open %q: %w", cfg.Driver, err)

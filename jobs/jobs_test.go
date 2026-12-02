@@ -612,8 +612,23 @@ func TestUnsupportedDialectIsRejected(t *testing.T) {
 	if c, err := lockClause("sqlite"); err != nil || c != "" {
 		t.Fatalf("%q %v", c, err)
 	}
-	if _, err := lockClause("mysql"); err == nil || !strings.Contains(err.Error(), "not supported") {
-		t.Fatalf("the claim needs UPDATE ... RETURNING: %v", err)
+	if c, err := lockClause("mysql"); err != nil || !strings.Contains(c, "SKIP LOCKED") {
+		t.Fatalf("MySQL workers must skip locked rows: %q %v", c, err)
+	}
+	if _, err := lockClause("clickhouse"); err == nil || !strings.Contains(err.Error(), "not supported") {
+		t.Fatalf("a dialect without row locks is refused: %v", err)
+	}
+}
+
+func TestMySQLTableDefinitions(t *testing.T) {
+	ddl := mysqlDDL(jobsDDL)
+	if strings.Contains(ddl, " TIMESTAMP") || !strings.Contains(ddl, "run_at       DATETIME(6)") || !strings.Contains(ddl, "payload      LONGTEXT") {
+		t.Fatalf("MySQL needs microsecond DATETIMEs and LONGTEXT payloads:\n%s", ddl)
+	}
+	if !duplicateUnique(errors.New("Error 1062 (23000): Duplicate entry 'x' for key 'graft_jobs.unique_key'")) ||
+		duplicateUnique(errors.New("Error 1062 (23000): Duplicate entry 'x' for key 'graft_jobs.PRIMARY'")) ||
+		duplicateUnique(nil) {
+		t.Fatal("only a duplicate unique_key is a duplicate job")
 	}
 }
 

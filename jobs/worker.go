@@ -111,6 +111,9 @@ func (w *Worker) claim(ctx context.Context, n int) ([]claimed, error) {
 	if n <= 0 || len(names) == 0 || len(w.cfg.Queues) == 0 {
 		return nil, nil
 	}
+	if w.q.mysql {
+		return w.claimMySQL(ctx, n, names)
+	}
 	q := w.q
 	now := q.now()
 	// Placeholders are numbered in the order they appear in the text, which is
@@ -130,8 +133,52 @@ func (w *Worker) claim(ctx context.Context, n int) ([]claimed, error) {
 		" AND ((status = " + add(StatePending) + " AND run_at <= " + add(now) + ") OR (status = " + add(StateRunning) + " AND locked_until < " + add(now) + "))" +
 		w.notActive(add) +
 		" ORDER BY run_at, created_at LIMIT " + add(n) + q.skip + ")" +
-		" RETURNING id, name, payload, attempts, max_attempts, request_id, tenant, meta, batch_id, batch_pos"
+		" RETURNING " + claimedCols
 	return db.QueryAll[claimed](ctx, q.d, stmt, args...)
+}
+
+const claimedCols = "id, name, payload, attempts, max_attempts, request_id, tenant, meta, batch_id, batch_pos"
+
+// claimMySQL is claim for MySQL, which has no UPDATE ... RETURNING and cannot
+// update a table it selects from in a subquery. In one transaction it locks
+// the ready rows, skipping those other workers hold, leases them and reads
+// them back. READ COMMITTED keeps the lock to the rows themselves: under
+// REPEATABLE READ InnoDB would also lock the gaps around them and stall
+// concurrent enqueues.
+func (w *Worker) claimMySQL(ctx context.Context, n int, names []string) ([]claimed, error) {
+	q := w.q
+	now := q.now()
+	var args []any
+	add := func(v any) string { args = append(args, v); return q.ph(len(args)) }
+	addAll := func(vs ...string) string {
+		out := make([]string, len(vs))
+		for i, v := range vs {
+			out[i] = add(v)
+		}
+		return strings.Join(out, ", ")
+	}
+	ready := "SELECT id FROM graft_jobs WHERE queue IN (" + addAll(w.cfg.Queues...) + ") AND name IN (" + addAll(names...) + ")" +
+		" AND ((status = " + add(StatePending) + " AND run_at <= " + add(now) + ") OR (status = " + add(StateRunning) + " AND locked_until < " + add(now) + "))" +
+		w.notActive(add) +
+		" ORDER BY run_at, created_at LIMIT " + add(n) + q.skip
+	return db.Tx(ctx, q.d, func(ctx context.Context) ([]claimed, error) {
+		type idRow struct{ ID string }
+		rows, err := db.QueryAll[idRow](ctx, q.d, ready, args...)
+		if err != nil || len(rows) == 0 {
+			return nil, err
+		}
+		ids := make([]any, len(rows))
+		marks := make([]string, len(rows))
+		for i, r := range rows {
+			ids[i], marks[i] = r.ID, "?"
+		}
+		in := " WHERE id IN (" + strings.Join(marks, ", ") + ")"
+		lease := append([]any{StateRunning, w.id, now.Add(w.cfg.VisibilityTimeout), now}, ids...)
+		if _, err := q.d.Exec(ctx, "UPDATE graft_jobs SET status = ?, attempts = attempts + 1, locked_by = ?, locked_until = ?, updated_at = ?"+in, lease...); err != nil {
+			return nil, err
+		}
+		return db.QueryAll[claimed](ctx, q.d, "SELECT "+claimedCols+" FROM graft_jobs"+in, ids...)
+	}, db.Isolation(sql.LevelReadCommitted))
 }
 
 // notActive excludes the jobs this worker is executing from a claim. Their
@@ -381,7 +428,7 @@ func (w *Worker) complete(ctx context.Context, c claimed, state string, cause er
 		}
 		applied = true
 		return w.q.advanceBatch(ctx, *c.BatchID, state)
-	}, db.Retry(3))
+	}, w.q.txOpts()...)
 	if err != nil {
 		w.log.Error("recording batch job outcome failed", "job_id", c.ID, "batch_id", *c.BatchID, "error", err)
 		return false

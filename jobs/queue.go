@@ -80,9 +80,17 @@ const (
 	jobsBatchIndexDDL = `CREATE INDEX IF NOT EXISTS graft_jobs_batch ON graft_jobs (batch_id, status, batch_pos)`
 	schedulesDDL      = `CREATE TABLE IF NOT EXISTS graft_schedules (name VARCHAR(128) PRIMARY KEY, last_tick TIMESTAMP NOT NULL)`
 	maxErrorLength    = 2000
-	postgresSkipLock  = " FOR UPDATE SKIP LOCKED"
-	supportedDialects = "postgres and sqlite"
+	skipLocked        = " FOR UPDATE SKIP LOCKED"
+	supportedDialects = "postgres, mysql (8.0.1 or later) and sqlite"
 )
+
+// mysqlDDL adapts the table definitions to MySQL: DATETIME(6) keeps the
+// microseconds leases and run times compare on (MySQL's TIMESTAMP drops them
+// and ends in 2038), and LONGTEXT lifts TEXT's 64 KiB limit off payloads.
+func mysqlDDL(ddl string) string {
+	ddl = strings.ReplaceAll(ddl, "TIMESTAMP", "DATETIME(6)")
+	return strings.ReplaceAll(ddl, " TEXT", " LONGTEXT")
+}
 
 // Queue enqueues jobs and manages the jobs tables. It is a lifecycle
 // component: at startup it checks the database dialect and (optionally)
@@ -94,25 +102,29 @@ type Queue struct {
 	now  func() time.Time
 	skip string   // dialect-specific row-locking suffix for the claim query
 	m    *Metrics // optional; batch outcomes are counted here
+	// mysql: MySQL has no UPDATE ... RETURNING, no ON CONFLICT and no
+	// CREATE INDEX IF NOT EXISTS, so those statements take another form.
+	mysql bool
 }
 
 // NewQueue builds the queue. It rejects databases it cannot claim jobs from
-// safely: the claim needs UPDATE ... RETURNING (and SKIP LOCKED for many
-// concurrent workers), which Postgres and SQLite provide.
+// safely: concurrent workers need SKIP LOCKED (Postgres, MySQL 8.0.1 or
+// later), or a database that serialises writers (SQLite).
 func NewQueue(d *db.DB, cfg Config, log *slog.Logger) (*Queue, error) {
-	skip, err := lockClause(d.Dialect().Name())
+	name := d.Dialect().Name()
+	skip, err := lockClause(name)
 	if err != nil {
 		return nil, err
 	}
-	return &Queue{d: d, cfg: cfg, log: log, now: func() time.Time { return time.Now().UTC() }, skip: skip}, nil
+	return &Queue{d: d, cfg: cfg, log: log, now: func() time.Time { return time.Now().UTC() }, skip: skip, mysql: name == "mysql"}, nil
 }
 
 // lockClause returns the row-locking suffix for the claim query, or an error
 // for dialects the claim cannot be done safely on.
 func lockClause(dialect string) (string, error) {
 	switch dialect {
-	case "postgres":
-		return postgresSkipLock, nil // concurrent workers skip rows others have locked
+	case "postgres", "mysql":
+		return skipLocked, nil // concurrent workers skip rows others have locked
 	case "sqlite":
 		return "", nil // SQLite serialises writers, so no hint is needed (or accepted)
 	}
@@ -125,15 +137,25 @@ func (q *Queue) Start(ctx context.Context) error {
 	if !q.cfg.AutoMigrate {
 		return nil
 	}
-	for _, ddl := range []string{jobsDDL, jobsIndexDDL, schedulesDDL, batchesDDL} {
+	for _, ddl := range []string{jobsDDL, schedulesDDL, batchesDDL} {
+		if q.mysql {
+			ddl = mysqlDDL(ddl)
+		}
 		if _, err := q.d.Exec(ctx, ddl); err != nil {
 			return fmt.Errorf("jobs: creating tables: %w", err)
 		}
 	}
+	if err := q.createIndex(ctx, "graft_jobs_ready", jobsIndexDDL); err != nil {
+		return err
+	}
 	// Tables created by an older version lack some columns: the
 	// trace-propagation one, then the batch ones.
+	text := "TEXT"
+	if q.mysql {
+		text = "LONGTEXT"
+	}
 	for _, c := range []struct{ col, ddl string }{
-		{"meta", "TEXT"},
+		{"meta", text},
 		{"batch_id", "VARCHAR(32)"},
 		{"batch_pos", "INTEGER"},
 	} {
@@ -143,10 +165,54 @@ func (q *Queue) Start(ctx context.Context) error {
 			}
 		}
 	}
-	if _, err := q.d.Exec(ctx, jobsBatchIndexDDL); err != nil { // after the columns exist
-		return fmt.Errorf("jobs: creating tables: %w", err)
+	return q.createIndex(ctx, "graft_jobs_batch", jobsBatchIndexDDL) // after the columns exist
+}
+
+// txOpts are the options of the jobs' own transactions: retried on a
+// serialisation conflict or deadlock, and on MySQL run at READ COMMITTED,
+// where InnoDB locks the rows a statement changes and not the gaps around
+// them, so batch members finishing at the same moment do not deadlock on
+// each other's index ranges. A transaction the caller already opened is
+// joined as it is.
+func (q *Queue) txOpts() []db.TxOption {
+	if q.mysql {
+		return []db.TxOption{db.Retry(3), db.Isolation(sql.LevelReadCommitted)}
+	}
+	return []db.TxOption{db.Retry(3)}
+}
+
+// createIndex runs a CREATE INDEX IF NOT EXISTS statement. MySQL has no IF NOT
+// EXISTS for indexes: there the index is looked up first.
+func (q *Queue) createIndex(ctx context.Context, name, ddl string) error {
+	if q.mysql {
+		type row struct{ N int }
+		r, err := db.QueryOne[row](ctx, q.d, "SELECT COUNT(*) AS n FROM information_schema.statistics"+
+			" WHERE table_schema = DATABASE() AND table_name = 'graft_jobs' AND index_name = "+q.ph(1), name)
+		if err != nil {
+			return fmt.Errorf("jobs: looking up index %s: %w", name, err)
+		}
+		if r.N > 0 {
+			return nil
+		}
+		ddl = strings.Replace(ddl, " IF NOT EXISTS", "", 1)
+	}
+	if _, err := q.d.Exec(ctx, ddl); err != nil {
+		return fmt.Errorf("jobs: creating index %s: %w", name, err)
 	}
 	return nil
+}
+
+// duplicateUnique reports whether err is MySQL refusing a second row with the
+// same unique_key (error 1062). MySQL takes a plain INSERT and this check
+// where Postgres and SQLite take ON CONFLICT DO NOTHING: unlike Postgres, a
+// failed statement does not abort the transaction around it, and unlike
+// counting affected rows it does not depend on the clientFoundRows setting.
+func duplicateUnique(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "Error 1062") && strings.Contains(msg, "unique_key")
 }
 
 func newID() string {
@@ -202,10 +268,13 @@ func (q *Queue) enqueue(ctx context.Context, name string, payload []byte, o enqu
 	id := newID()
 	stmt := "INSERT INTO graft_jobs (id, queue, name, payload, status, attempts, max_attempts, run_at, unique_key, request_id, tenant, meta, batch_id, batch_pos, created_at, updated_at) VALUES (" +
 		q.phs(1, 16) + ")"
-	if o.unique != "" {
+	if o.unique != "" && !q.mysql {
 		stmt += " ON CONFLICT (unique_key) DO NOTHING"
 	}
 	res, err := q.d.Exec(ctx, stmt, id, o.queue, name, string(payload), StatePending, 0, o.maxAttempts, runAt, unique, reqID, tenant, meta, batchID, batchPos, now, now)
+	if o.unique != "" && q.mysql && duplicateUnique(err) {
+		return "", ErrDuplicate
+	}
 	if err != nil {
 		spanErr = err
 		return "", fmt.Errorf("jobs: enqueue %s: %w", name, err)

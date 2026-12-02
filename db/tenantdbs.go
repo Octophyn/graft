@@ -40,6 +40,7 @@ type TenantDBs struct {
 	profile    string
 	migrations MigrationSet
 	max        int
+	connector  ConnectorFunc
 
 	mu      sync.Mutex
 	entries map[string]*tenantEntry
@@ -121,7 +122,11 @@ func (t *TenantDBs) ForTenant(ctx context.Context, id string) (*DB, error) {
 func (t *TenantDBs) open(ctx context.Context, id string) (*DB, error) {
 	cfg := t.cfg
 	cfg.DSN = strings.ReplaceAll(cfg.DSN, "{tenant}", id)
-	d, err := New(cfg, t.log.With("tenant", id), t.profile, t.migrations)
+	conn, err := connectorFor(t.connector, ConnectInput{Datasource: "tenant", Tenant: id, Config: cfg})
+	if err != nil {
+		return nil, fmt.Errorf("db: opening the database of tenant %q: %w", id, err)
+	}
+	d, err := openDB(cfg, t.log.With("tenant", id), t.profile, t.migrations, conn)
 	if err != nil {
 		return nil, fmt.Errorf("db: opening the database of tenant %q: %w", id, err)
 	}

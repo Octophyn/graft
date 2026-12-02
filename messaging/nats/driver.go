@@ -2,6 +2,7 @@ package nats
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/Octophyn/graft/messaging"
 )
@@ -17,10 +18,39 @@ const DriverName = "nats"
 //	graft.Run(messaging.Module(nats.Driver()))   // with messaging.driver: nats
 func Driver() messaging.ModuleOption { return messaging.WithDriver(driver{}) }
 
-type driver struct{}
+// DriverWith registers the "nats" driver like Driver, and calls customize with
+// each broker's Options (read from its configuration section) before
+// connecting. It is the place for what configuration cannot express:
+// credentials fetched from a secret manager or signed by callbacks, a custom
+// dialer, any nats.go option. in.Broker tells the brokers apart; in.Config
+// gives access to your own keys.
+//
+//	nats.DriverWith(func(in messaging.OpenInput, o *nats.Options) error {
+//	    o.Connect = append(o.Connect, natsgo.UserJWT(fetchJWT, sign))
+//	    return nil
+//	})
+func DriverWith(customize func(in messaging.OpenInput, o *Options) error) messaging.ModuleOption {
+	if customize == nil {
+		panic("nats: DriverWith needs a function")
+	}
+	return messaging.WithDriver(driver{customize: customize})
+}
+
+type driver struct {
+	customize func(messaging.OpenInput, *Options) error
+}
 
 func (driver) Name() string { return DriverName }
 
-func (driver) Open(_ context.Context, in messaging.OpenInput) (messaging.Broker, error) {
-	return FromSection(in.Config, in.Section(DriverName), in.Logger)
+func (d driver) Open(_ context.Context, in messaging.OpenInput) (messaging.Broker, error) {
+	o, err := OptionsFromSection(in.Config, in.Section(DriverName))
+	if err != nil {
+		return nil, err
+	}
+	if d.customize != nil {
+		if err := d.customize(in, &o); err != nil {
+			return nil, fmt.Errorf("%s: %w", in.Section(DriverName), err)
+		}
+	}
+	return New(o)
 }

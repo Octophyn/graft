@@ -173,7 +173,7 @@ func TestKafkaOverTLSWithSASLFromConfig(t *testing.T) {
 		t.Fatal("a wrong SASL password must be refused")
 	}
 	if _, err := kafka.FromConfig(kafkaSASLConfig(t, map[string]any{"sasl_mechanism": "GSSAPI"}), quiet); err == nil ||
-		!strings.Contains(err.Error(), "not supported") {
+		!strings.Contains(err.Error(), "GSSAPI") {
 		t.Fatalf("an unsupported mechanism fails startup: %v", err)
 	}
 }

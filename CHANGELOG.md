@@ -9,6 +9,63 @@ compatibility promise once they reach `v1.0.0` (see `STABILITY.md`). The other
 modules are pre-1.0 and may change in a minor release; such changes are listed
 here, and `graft upgrade` reports the ones it can detect in your code.
 
+## Unreleased
+
+Connection modes: every driver can now be configured for more kinds of
+connection, and code can add anything configuration cannot express.
+
+- **`messaging/kafka`:** `sasl_mechanism` also accepts `OAUTHBEARER` (tokens
+  from an OAuth 2.0 token endpoint with the client-credentials grant, renewed
+  before they expire: `sasl_oauth_token_url`, `sasl_oauth_client_id`,
+  `sasl_oauth_client_secret`, `sasl_oauth_scopes`, `sasl_oauth_extensions`)
+  and `AWS_MSK_IAM` (`aws_access_key_id`, `aws_secret_access_key`,
+  `aws_session_token`, or the standard AWS environment variables). New
+  `OptionsFromSection` (read the section into `Options` without connecting)
+  and `DriverWith` (the driver, with a function that adjusts each broker's
+  `Options`). New dependency: `golang.org/x/oauth2`.
+  *Behaviour:* credentials for one mechanism set together with another
+  mechanism (for example `sasl_username` with `OAUTHBEARER`) are now a
+  startup error instead of being ignored.
+- **`messaging/nats`:** `nkey_seed_file` (a user NKey seed) as a fourth kind of
+  credentials; new `OptionsFromSection` and `DriverWith`.
+- **`cache/redis`:** new `OptionsFromSection`, `DriverWith`,
+  `Options.Customize` (adjust the go-redis options: a credentials provider,
+  a dialer, hooks) and `Options.UniversalOptions` (the configured go-redis
+  options, to build a client of your own).
+- **`db` (Experimental API):** `WithConnector`, `DatasourceConnector` and
+  `TenantConnector` open databases through a `driver.Connector` built in code,
+  for cloud IAM sign-in, rotating passwords, MySQL with a private CA or a
+  custom dialer. Without them nothing changes.
+- **`jobs` supports MySQL 8.0.1 or later.** The claim is a transaction
+  (`SELECT ... FOR UPDATE SKIP LOCKED`, then `UPDATE`, then reading the rows
+  back) at READ COMMITTED; batches, unique keys and the scheduler use MySQL's
+  own forms (no `RETURNING`, `ON CONFLICT` or `CREATE INDEX IF NOT EXISTS`),
+  and none depends on the driver's `clientFoundRows` setting. On MySQL the
+  tables use `DATETIME(6)` and `LONGTEXT`. Postgres and SQLite are unchanged.
+- **Fix (`messaging/kafka`): `Publish` returns when its context ends during
+  a broker outage.** Once a connected broker died, publishing waited for the
+  records' outcome for minutes past the context's deadline, so a request that
+  published during an outage hung. It now returns the context's error; the
+  records may still be delivered once the brokers are back (at least once).
+- **Fix (`db`): `Repository.Update` of an unchanged row on MySQL.** MySQL
+  reports rows changed, not rows matched, so saving a row with the values it
+  already had returned `ErrNotFound`. `Update` now checks that the row exists
+  (tenant-scoped) before reporting not found. Other databases are unaffected.
+- **Integration suite, failure and isolation:** Postgres and MySQL killed under
+  load with a transaction in flight; Kafka and NATS killed under a live
+  publisher and consumer group; a 3-broker Kafka cluster and a 3-node NATS
+  JetStream cluster each losing a node; database-per-tenant and tenant-column
+  isolation on both databases; poison messages dead-lettered and the inbox
+  absorbing duplicate publishes and a full Kafka redelivery; the
+  `security/oauth2` login (authorization code with PKCE) against Keycloak.
+- **Integration suite:** every `jobs` test (exclusive claims across 4 workers,
+  retries, unique keys, crashed workers, the scheduler across 3 instances,
+  sequential and parallel batches) now runs on both Postgres and MySQL 8.4.
+  Kafka SCRAM-SHA-512 and OAUTHBEARER (Keycloak tokens
+  validated by the broker), a SASL mechanism added in code, Postgres with a
+  password from a connector, MySQL over verified TLS, Redis Cluster and
+  Sentinel. `scripts/services.sh up` starts the extra listeners and nodes.
+
 ## 2026-12-01: dependency security fixes
 
 `otel/v0.0.2`, `rpc/v0.0.2`, `messaging/kafka/v0.0.2`, `messaging/nats/v0.0.2`,

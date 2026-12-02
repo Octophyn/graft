@@ -26,6 +26,7 @@ type DatasourceOption func(*datasourceSpec)
 type datasourceSpec struct {
 	migrations MigrationSet
 	cfg        *Config
+	connector  ConnectorFunc
 }
 
 // DatasourceConfig supplies one extra datasource's settings in code instead of
@@ -121,8 +122,9 @@ type dialectReg struct {
 //
 // Internal: exported so the module can inject it into NewDatasources.
 type DatasourceSet struct {
-	specs map[string]datasourceSpec
-	errs  []error
+	specs     map[string]datasourceSpec
+	errs      []error
+	connector ConnectorFunc
 }
 
 // Datasources is the registry of databases: the default one plus any declared
@@ -166,7 +168,16 @@ func NewDatasources(raw *config.Config, log *slog.Logger, info graft.Info, def *
 		if err != nil {
 			return nil, fmt.Errorf("db: datasource %q is declared in code but not configured properly: %w", name, err)
 		}
-		d, err := New(cfg, log.With("datasource", name), info.Profile, set.specs[name].migrations)
+		f := set.specs[name].connector
+		if f == nil {
+			f = set.connector
+		}
+		conn, err := connectorFor(f, ConnectInput{Datasource: name, Config: cfg})
+		if err != nil {
+			ds.closeAll()
+			return nil, err
+		}
+		d, err := openDB(cfg, log.With("datasource", name), info.Profile, set.specs[name].migrations, conn)
 		if err != nil {
 			ds.closeAll()
 			return nil, fmt.Errorf("db: datasource %q: %w", name, err)

@@ -26,6 +26,8 @@ func TestConnectOptionsFromConfig(t *testing.T) {
 		{Config{User: "u", Password: "p", Token: "t"}, 0, "one kind of credentials"},
 		{Config{CredsFile: filepath.Join(t.TempDir(), "missing.creds")}, 0, "creds_file"},
 		{Config{TLSCertFile: "client.pem"}, 0, "together"},
+		{Config{NKeySeedFile: filepath.Join(t.TempDir(), "missing.nk")}, 0, "nkey_seed_file"},
+		{Config{Token: "t", NKeySeedFile: creds}, 0, "nkey_seed_file"},
 	} {
 		opts, err := connectOptions(tc.cfg)
 		switch {
