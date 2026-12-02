@@ -1,7 +1,7 @@
-github.com/Octophyn/graft v0.0.1 h1:mulGuYwftWcltK6GDfjNb9TOcW1m5f+FSB1Mq/NmCJE=
-github.com/Octophyn/graft v0.0.1/go.mod h1:7Co64/ZgmV8heAirNUtZwC+Lut3s86Vxra9Zhc1tk7I=
-github.com/Octophyn/graft/messaging v0.0.1 h1:SAUF53E+pajLthBdFNqM7DqKu3pkHVoOnxz8BC61dW0=
-github.com/Octophyn/graft/messaging v0.0.1/go.mod h1:EQt7gWUpUjSO68A6rih1rUvHGF6rg1Rdgiebtl0qLlo=
+github.com/Octophyn/graft v0.0.2 h1:8lvzyzpBYkG2mji2T99pzivwinvQ0I0jhZw4nZpfq34=
+github.com/Octophyn/graft v0.0.2/go.mod h1:BKdCT2rgHkAC1Ytq6R9zVmMrRgCCYz3+7viYVcOogb0=
+github.com/Octophyn/graft/messaging v0.0.2 h1:2ryxmvfozvivJaQOCfHTjLODAbz0mbpBUNYQQf28TYs=
+github.com/Octophyn/graft/messaging v0.0.2/go.mod h1:uTPoIz79KDzZIZpffpOUT3OybnDtef7Ori9OI+Xr+uE=
 github.com/klauspost/compress v1.20.5 h1:rJj5VjH4xQxbnLphg6eqUcDxRFCw1jpMdDY9qXlrwSs=
 github.com/klauspost/compress v1.20.5/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI=
 github.com/pierrec/lz4/v4 v4.1.34 h1:5cPY8+z/ffHDpF6Pvv5FffjtZOJJQEiG75267Ol3QtU=
