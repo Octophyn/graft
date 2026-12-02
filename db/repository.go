@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	stdsql "database/sql"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -281,7 +282,20 @@ func (r *Repository[T, ID]) Update(ctx context.Context, v T) error {
 	args = append(args, rv.Field(r.idIdx).Interface())
 	where, args := r.scoped(r.d.dialect.Quote(r.idCol)+" = "+r.ph(len(args)), args, tenant)
 	res, err := r.d.Exec(ctx, "UPDATE "+r.d.dialect.Quote(r.table)+" SET "+strings.Join(sets, ", ")+" WHERE "+where, args...)
-	return expectOne(res, err)
+	if err := expectOne(res, err); !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	// MySQL counts the rows an UPDATE changed, not the rows it matched (unless
+	// the DSN sets clientFoundRows=true), so writing the values a row already
+	// has reports 0. Only a row that is really missing is ErrNotFound.
+	found, err := r.Exists(ctx, rv.Field(r.idIdx).Interface().(ID))
+	if err != nil {
+		return err
+	}
+	if !found {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // Save inserts when the ID field is zero, otherwise updates.
