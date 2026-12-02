@@ -10,6 +10,6 @@ require (
 require (
 	github.com/Octophyn/graft v0.0.1 // indirect
 	github.com/Octophyn/graft/web v0.0.1 // indirect
-	go.yaml.in/yaml/v3 v3.0.5 // indirect
+	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 )
