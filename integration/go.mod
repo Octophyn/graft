@@ -79,8 +79,7 @@ replace (
 	github.com/Octophyn/graft/outbox => ../outbox
 	github.com/Octophyn/graft/security => ../security
 	github.com/Octophyn/graft/web => ../web
+	github.com/Octophyn/graft/otel => ../otel
+	github.com/Octophyn/graft/actuator => ../actuator
+	github.com/Octophyn/graft/security/oauth2 => ../security/oauth2
 )
-
-replace github.com/Octophyn/graft/otel => ../otel
-
-replace github.com/Octophyn/graft/actuator => ../actuator
