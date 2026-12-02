@@ -3,8 +3,8 @@ module github.com/Octophyn/graft/cache/redis
 go 1.27.4
 
 require (
-	github.com/Octophyn/graft v0.0.1
-	github.com/Octophyn/graft/cache v0.0.1
+	github.com/Octophyn/graft v0.0.2
+	github.com/Octophyn/graft/cache v0.0.2
 	github.com/alicebob/miniredis/v2 v2.41.0
 	github.com/redis/go-redis/v9 v9.24.1
 )
