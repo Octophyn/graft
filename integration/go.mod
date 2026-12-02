@@ -13,7 +13,8 @@ require (
 	github.com/Octophyn/graft/messaging/nats v0.0.0-00010101000000-000000000000
 	github.com/Octophyn/graft/otel v0.0.0
 	github.com/Octophyn/graft/outbox v0.0.0
-	github.com/Octophyn/graft/security v0.0.0
+	github.com/Octophyn/graft/security v0.0.1
+	github.com/Octophyn/graft/security/oauth2 v0.0.1
 	github.com/Octophyn/graft/web v0.0.1
 	github.com/go-sql-driver/mysql v1.11.0
 	github.com/jackc/pgx/v5 v5.13.0

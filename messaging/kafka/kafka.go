@@ -143,7 +143,10 @@ func (b *Broker) ensureTopic(ctx context.Context, topic string) error {
 }
 
 // Publish implements messaging.Publisher. It returns once the brokers have
-// acknowledged every record (all in-sync replicas), in order.
+// acknowledged every record (all in-sync replicas), in order, or when ctx
+// ends. A publish cut short by ctx returns its error, and the records may
+// still be delivered once the brokers are reachable: delivery is at least
+// once, never silently dropped.
 func (b *Broker) Publish(ctx context.Context, msgs ...messaging.Message) error {
 	recs := make([]*kgo.Record, 0, len(msgs))
 	for _, m := range msgs {
@@ -162,10 +165,39 @@ func (b *Broker) Publish(ctx context.Context, msgs ...messaging.Message) error {
 		}
 		recs = append(recs, r)
 	}
-	if err := b.producer.ProduceSync(ctx, recs...).FirstErr(); err != nil {
-		return fmt.Errorf("kafka: publishing: %w", err)
+	if len(recs) == 0 {
+		return nil
 	}
-	return nil
+	// Not ProduceSync: while the brokers are unreachable it waits for the
+	// records' outcome well past ctx's deadline, so a request that publishes
+	// during an outage would hang instead of failing.
+	var remaining atomic.Int64
+	remaining.Store(int64(len(recs)))
+	done, errc := make(chan struct{}), make(chan error, 1)
+	for _, r := range recs {
+		b.producer.Produce(ctx, r, func(_ *kgo.Record, err error) {
+			if err != nil {
+				select {
+				case errc <- err:
+				default:
+				}
+			}
+			if remaining.Add(-1) == 0 {
+				close(done)
+			}
+		})
+	}
+	select {
+	case <-done:
+		select {
+		case err := <-errc:
+			return fmt.Errorf("kafka: publishing: %w", err)
+		default:
+			return nil
+		}
+	case <-ctx.Done():
+		return fmt.Errorf("kafka: publishing: not acknowledged before the context ended (the records may still be delivered): %w", ctx.Err())
+	}
 }
 
 // Subscribe implements messaging.Broker.

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -186,7 +187,12 @@ func (s *Scheduler) fire(ctx context.Context, e *entry, tick time.Time) {
 		unique += ":" + strconv.FormatInt(tick.Unix(), 10)
 	}
 	var claimed bool
+	var opts []db.TxOption
+	if s.q.mysql {
+		opts = s.q.txOpts() // a deadlock between instances claiming the same tick is retried
+	}
 	err := s.q.d.Tx(ctx, func(ctx context.Context) error {
+		claimed = false // a retried attempt starts over
 		ok, err := s.claimTick(ctx, e.name, tick)
 		if err != nil || !ok {
 			return err
@@ -196,7 +202,7 @@ func (s *Scheduler) fire(ctx context.Context, e *entry, tick time.Time) {
 			return err
 		}
 		return nil
-	})
+	}, opts...)
 	switch {
 	case err != nil:
 		if ctx.Err() == nil {
@@ -212,6 +218,9 @@ func (s *Scheduler) fire(ctx context.Context, e *entry, tick time.Time) {
 // it already at or beyond that tick.
 func (s *Scheduler) claimTick(ctx context.Context, name string, tick time.Time) (bool, error) {
 	q := s.q
+	if q.mysql {
+		return s.claimTickMySQL(ctx, name, tick.UTC())
+	}
 	res, err := q.d.Exec(ctx, "INSERT INTO graft_schedules (name, last_tick) VALUES ("+q.ph(1)+", "+q.ph(2)+") "+
 		"ON CONFLICT (name) DO UPDATE SET last_tick = excluded.last_tick WHERE graft_schedules.last_tick < excluded.last_tick", name, tick.UTC())
 	if err != nil {
@@ -219,6 +228,32 @@ func (s *Scheduler) claimTick(ctx context.Context, name string, tick time.Time) 
 	}
 	n, err := res.RowsAffected()
 	return n > 0, err
+}
+
+// claimTickMySQL is claimTick without ON CONFLICT. The conditional update
+// comes first: it takes the row's exclusive lock directly, so instances racing
+// for a tick queue up behind each other instead of deadlocking, as an insert
+// that hits a duplicate (a shared lock, then an upgrade) would. Only a
+// schedule's very first tick inserts the row. The update matches exactly the
+// rows it changes, so its count means the same whatever the driver's
+// clientFoundRows setting.
+func (s *Scheduler) claimTickMySQL(ctx context.Context, name string, tick time.Time) (bool, error) {
+	q := s.q
+	res, err := q.d.Exec(ctx, "UPDATE graft_schedules SET last_tick = "+q.ph(1)+" WHERE name = "+q.ph(2)+" AND last_tick < "+q.ph(3), tick, name, tick)
+	if err != nil {
+		return false, err
+	}
+	if n, err := res.RowsAffected(); err != nil || n > 0 {
+		return n > 0, err
+	}
+	_, err = q.d.Exec(ctx, "INSERT INTO graft_schedules (name, last_tick) VALUES ("+q.ph(1)+", "+q.ph(2)+")", name, tick)
+	switch {
+	case err == nil:
+		return true, nil
+	case strings.Contains(err.Error(), "Error 1062"):
+		return false, nil // the row exists, at or past this tick: another instance has it
+	}
+	return false, err
 }
 
 // catchUp fires the latest missed tick once, if the schedule has run before

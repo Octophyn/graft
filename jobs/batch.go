@@ -279,11 +279,19 @@ func (b *Batch) Enqueue(ctx context.Context, q *Queue, opts ...BatchOption) (str
 		if c.key != "" {
 			key = c.key
 		}
+		onConflict := " ON CONFLICT (unique_key) DO NOTHING"
+		if q.mysql {
+			onConflict = "" // a duplicate is error 1062, which leaves MySQL's transaction usable
+		}
 		res, err := q.d.Exec(ctx, "INSERT INTO graft_batches (id, name, max_parallel, on_failure, status, total, ok_name, ok_payload, ok_queue, ok_attempts, fail_name, fail_payload, fail_queue, fail_attempts, unique_key, created_at, updated_at) VALUES ("+
-			q.phs(1, 17)+") ON CONFLICT (unique_key) DO NOTHING",
+			q.phs(1, 17)+")"+onConflict,
 			id, c.name, c.maxParallel, string(c.policy), BatchRunning, len(c.items),
 			okName, okPayload, okQueue, okAttempts, failName, failPayload, failQueue, failAttempts,
 			key, now, now)
+		if c.key != "" && q.mysql && duplicateUnique(err) {
+			duplicate = true
+			return nil
+		}
 		if err != nil {
 			return err
 		}
@@ -322,7 +330,7 @@ func (b *Batch) Enqueue(ctx context.Context, q *Queue, opts ...BatchOption) (str
 			}
 		}
 		return nil
-	}, db.Retry(3))
+	}, q.txOpts()...)
 	if err != nil {
 		spanErr = err
 		return "", fmt.Errorf("jobs: enqueue batch %s: %w", c.name, err)
@@ -465,8 +473,8 @@ func (q *Queue) refuseMember(ctx context.Context, id string) error {
 func (q *Queue) CancelBatch(ctx context.Context, id string) error {
 	var missing bool
 	err := q.d.Tx(ctx, func(ctx context.Context) error {
-		rows, err := db.QueryAll[batchRow](ctx, q.d, "UPDATE graft_batches SET status = "+q.ph(1)+", updated_at = "+q.ph(2)+
-			" WHERE id = "+q.ph(3)+" AND status = "+q.ph(4)+" RETURNING "+batchCols, BatchCanceled, q.now(), id, BatchRunning)
+		rows, err := q.updateBatch(ctx, "UPDATE graft_batches SET status = "+q.ph(1)+", updated_at = "+q.ph(2)+
+			" WHERE id = "+q.ph(3)+" AND status = "+q.ph(4), id, BatchCanceled, q.now(), id, BatchRunning)
 		if err != nil {
 			return err
 		}
@@ -487,7 +495,7 @@ func (q *Queue) CancelBatch(ctx context.Context, id string) error {
 			return err
 		}
 		return q.settle(ctx, &row)
-	}, db.Retry(3))
+	}, q.txOpts()...)
 	if err != nil {
 		return err
 	}
@@ -507,8 +515,8 @@ func (q *Queue) RetryBatch(ctx context.Context, id string) error {
 	var missing, nothing bool
 	err := q.d.Tx(ctx, func(ctx context.Context) error {
 		// Lock the batch row first, like every other batch operation.
-		rows, err := db.QueryAll[batchRow](ctx, q.d, "UPDATE graft_batches SET updated_at = "+q.ph(1)+
-			" WHERE id = "+q.ph(2)+" AND status IN ("+q.ph(3)+", "+q.ph(4)+") AND finished_at IS NOT NULL RETURNING "+batchCols, q.now(), id, BatchFailed, BatchCanceled)
+		rows, err := q.updateBatch(ctx, "UPDATE graft_batches SET updated_at = "+q.ph(1)+
+			" WHERE id = "+q.ph(2)+" AND status IN ("+q.ph(3)+", "+q.ph(4)+") AND finished_at IS NOT NULL", id, q.now(), id, BatchFailed, BatchCanceled)
 		if err != nil {
 			return err
 		}
@@ -543,7 +551,7 @@ func (q *Queue) RetryBatch(ctx context.Context, id string) error {
 			window = min(row.MaxParallel, window)
 		}
 		return q.releaseWaiting(ctx, id, window)
-	}, db.Retry(3))
+	}, q.txOpts()...)
 	switch {
 	case err != nil:
 		return err
@@ -570,7 +578,7 @@ func (q *Queue) DeleteBatch(ctx context.Context, id string) error {
 		}
 		_, err = q.d.Exec(ctx, "DELETE FROM graft_jobs WHERE batch_id = "+q.ph(1), id)
 		return err
-	}, db.Retry(3))
+	}, q.txOpts()...)
 	if err != nil {
 		return err
 	}
@@ -582,6 +590,26 @@ func (q *Queue) DeleteBatch(ctx context.Context, id string) error {
 
 // ---- progression (called inside the transaction that records a member's outcome)
 
+// updateBatch runs an UPDATE of the batch row id (stmt ends with its WHERE
+// clause) and returns the row as updated, or nothing when the WHERE clause
+// matched no row. MySQL has no UPDATE ... RETURNING: there the row, locked by
+// the update until the transaction ends, is read back.
+func (q *Queue) updateBatch(ctx context.Context, stmt, id string, args ...any) ([]batchRow, error) {
+	if !q.mysql {
+		return db.QueryAll[batchRow](ctx, q.d, stmt+" RETURNING "+batchCols, args...)
+	}
+	res, err := q.d.Exec(ctx, stmt, args...)
+	if err != nil {
+		return nil, err
+	}
+	// Every statement here changes updated_at, so the rows changed and the rows
+	// matched are the same, whatever the driver's clientFoundRows setting.
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return nil, err
+	}
+	return db.QueryAll[batchRow](ctx, q.d, "SELECT "+batchCols+" FROM graft_batches WHERE id = "+q.ph(1), id)
+}
+
 // advanceBatch is the heart of batches. It runs in the same transaction as the
 // member's terminal update, and every step is serialised by the lock the first
 // statement takes on the batch row: it counts the outcome, applies the failure
@@ -592,8 +620,8 @@ func (q *Queue) advanceBatch(ctx context.Context, batchID, outcome string) error
 	if outcome == StateDead {
 		col = "dead"
 	}
-	rows, err := db.QueryAll[batchRow](ctx, q.d, "UPDATE graft_batches SET "+col+" = "+col+" + 1, updated_at = "+q.ph(1)+
-		" WHERE id = "+q.ph(2)+" RETURNING "+batchCols, q.now(), batchID)
+	rows, err := q.updateBatch(ctx, "UPDATE graft_batches SET "+col+" = "+col+" + 1, updated_at = "+q.ph(1)+
+		" WHERE id = "+q.ph(2), batchID, q.now(), batchID)
 	if err != nil {
 		return err
 	}
@@ -641,6 +669,17 @@ func (q *Queue) addCanceled(ctx context.Context, row *batchRow, n int) error {
 // pending; n <= 0 releases them all. A member keeps its own run_at, so a
 // delayed member stays delayed after release.
 func (q *Queue) releaseWaiting(ctx context.Context, batchID string, n int) error {
+	if q.mysql {
+		// MySQL has no LIMIT in an IN subquery, but updates in order with a limit.
+		stmt := "UPDATE graft_jobs SET status = ?, updated_at = ? WHERE batch_id = ? AND batch_pos >= 0 AND status = ? ORDER BY batch_pos"
+		args := []any{StatePending, q.now(), batchID, StateWaiting}
+		if n > 0 {
+			stmt += " LIMIT ?"
+			args = append(args, n)
+		}
+		_, err := q.d.Exec(ctx, stmt, args...)
+		return err
+	}
 	stmt := "UPDATE graft_jobs SET status = " + q.ph(1) + ", updated_at = " + q.ph(2) + " WHERE status = " + q.ph(3) + " AND id IN (SELECT id FROM graft_jobs WHERE batch_id = " + q.ph(4) +
 		" AND batch_pos >= 0 AND status = " + q.ph(5) + " ORDER BY batch_pos"
 	args := []any{StatePending, q.now(), StateWaiting, batchID, StateWaiting}
