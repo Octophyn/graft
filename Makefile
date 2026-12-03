@@ -4,7 +4,7 @@ MODULES := $(shell go list -m -f '{{.Dir}}')
 V1      := . web db actuator security test   # modules that carry the v1 API promise (see STABILITY.md)
 GRAFT   := bin/graft
 
-.PHONY: all ci test integration integration-versions autobahn vet fmt generate-check api-check api-update unpromised upgrade-check docs-lint bin fuzz vuln
+.PHONY: all ci test perf-check integration integration-versions autobahn vet fmt generate-check api-check api-update unpromised upgrade-check docs-lint bin fuzz vuln
 
 all: ci
 
@@ -30,6 +30,11 @@ integration:
 	scripts/services.sh up
 	@eval "$$(scripts/services.sh env)"; cd integration && GRAFT_IT_REQUIRED=1 go test -race -count=1 -timeout 15m ./...
 	@eval "$$(scripts/services.sh env)"; cd outbox && GRAFT_OUTBOX_MYSQL_DSN="$$GRAFT_IT_MYSQL_DSN" go test -race -count=1 .
+
+# The timing budgets (hello within 3% of net/http, middleware no dearer than on
+# net/http), as ratios measured in one process; not in make ci (timings are noisy).
+perf-check:
+	cd bench && GRAFT_BENCH_TIMING=1 go test -count=1 -run TestBudgetTimingRatios -v .
 
 # The database-facing integration tests on other Postgres and MySQL versions
 # (15 with 8.0, 16 with 9, 18 with 8.4), each pair in containers of its own.

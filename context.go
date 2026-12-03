@@ -63,11 +63,32 @@ func TenantFrom(ctx context.Context) string { s, _ := ctx.Value(keyTenant).(stri
 
 // WithRequestID returns a context carrying a request id.
 func WithRequestID(ctx context.Context, id string) context.Context {
-	return context.WithValue(ctx, keyRequestID, id)
+	return &requestIDCtx{Context: ctx, id: id}
+}
+
+// requestIDCtx carries the request id. It is context.WithValue's job done in
+// one allocation instead of two (the node and the boxed string): Value hands
+// out a pointer to the id, which fits an interface without allocating. Every
+// request sets one, so the saving is per request.
+type requestIDCtx struct {
+	context.Context
+	id string
+}
+
+func (c *requestIDCtx) Value(key any) any {
+	if key == keyRequestID {
+		return &c.id
+	}
+	return c.Context.Value(key)
 }
 
 // RequestID returns the request id in ctx, or "".
-func RequestID(ctx context.Context) string { s, _ := ctx.Value(keyRequestID).(string); return s }
+func RequestID(ctx context.Context) string {
+	if p, ok := ctx.Value(keyRequestID).(*string); ok {
+		return *p
+	}
+	return ""
+}
 
 // WithTraceID returns a context carrying a trace id (tracer implementations call it).
 func WithTraceID(ctx context.Context, id string) context.Context {

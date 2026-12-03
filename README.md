@@ -141,7 +141,7 @@ cannot express is added in code on top of it.
 
 | Backend | From configuration | In code |
 |---|---|---|
-| Postgres, MySQL 8.0+, SQLite | driver and DSN (TLS through the DSN), pool sizes, timeouts, migrations, several named datasources | `db.WithConnector`: your own `driver.Connector`, for cloud IAM sign-in (AWS RDS, Cloud SQL, Azure), rotating passwords, a private CA for MySQL, a custom dialer (Experimental) |
+| Postgres, MySQL 8.0+, SQLite | driver and DSN (TLS through the DSN), pool sizes, timeouts, migrations, several named datasources | `db.WithConnector`: your own `driver.Connector`, for cloud IAM sign-in (AWS RDS, Cloud SQL, Azure), rotating passwords, a private CA for MySQL, a custom dialer |
 | Kafka | TLS and mutual TLS; SASL PLAIN, SCRAM-SHA-256/512, OAUTHBEARER (client-credentials tokens, renewed), AWS MSK IAM | `kafka.DriverWith` or `kafka.OptionsFromSection`: any franz-go option or SASL mechanism (Kerberos, the AWS SDK's credentials) |
 | NATS JetStream | TLS and mutual TLS; user and password, token, `.creds` file, NKey seed | `nats.DriverWith` or `nats.OptionsFromSection`: any nats.go option |
 | Redis | single server, Cluster, Sentinel; ACL user and password; TLS and mutual TLS | `redis.DriverWith`: a credentials provider, a dialer, or a client you built |

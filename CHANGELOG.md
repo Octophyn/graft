@@ -16,6 +16,19 @@ here, and `graft upgrade` reports the ones it can detect in your code.
   Build with the latest patch release: 1.27.4 fixed GO-2026-6859 in
   `net/http`, which `web` uses. The modules carry the new minimum from their
   next release.
+- **Performance:** the request id travels in the context in one allocation
+  instead of two (the production middleware set: 7 allocations per request,
+  was 8). Both of the plan's timing budgets are met, and `make perf-check`
+  (weekly in CI) now guards them as ratios against `net/http` measured in
+  the same run: hello is about 45% faster than the hand-written `net/http`
+  handler, and ten middleware layers cost no more than on `net/http`.
+- **API promise (`db`, `security`):** the connector API (`db.WithConnector`,
+  `DatasourceConnector`, `TenantConnector`, `ConnectorFunc`, `ConnectInput`)
+  and the one-time store (`security.OneTimeStore`, `MemoryOneTimeStore`,
+  `NewMemoryOneTimeStore`, `storetest.OneTimeStore`) are no longer
+  Experimental: they join the frozen API in `api/` and the v1 promise from
+  `v1.0.0`. Login flows (`security.Flow`, `WithFlows`, magic links) stay
+  Experimental until there is a public API for protocol endpoints.
 - **Integration suite:** Redis Sentinel failing over under a live store
   (writes resume after about 2 seconds, nothing written before is lost); gRPC
   through Envoy (metadata, deadlines, structured error codes, streaming and
