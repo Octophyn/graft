@@ -80,7 +80,7 @@ Every import path starts with `github.com/Octophyn/graft`.
 | `jobs` | Durable background jobs, batches and a distributed scheduler on Postgres, MySQL 8.0.1+ or SQLite | pre-1.0 |
 | `messaging` (+ `kafka`, `nats`) | Publish and consume on Kafka or NATS JetStream with retries and dead-lettering | pre-1.0 |
 | `outbox` | Publish events atomically with database writes; inbox for exactly-once effects | pre-1.0 |
-| `otel` | OpenTelemetry traces and metrics over OTLP | pre-1.0 |
+| `otel` | OpenTelemetry traces, metrics and logs over OTLP | pre-1.0 |
 | `httpclient`, `resilience` (+ `resilience/shed`) | Outbound HTTP with retries, circuit breakers, bulkheads, rate limiters, adaptive load shedding | pre-1.0 |
 | `rpc` | gRPC server with health, reflection and the same security | pre-1.0 |
 | `tenancy` | Tenant resolution, per-tenant settings and a database per tenant | pre-1.0 |

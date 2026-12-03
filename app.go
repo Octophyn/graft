@@ -85,6 +85,7 @@ type App struct {
 	args            []string
 	cfg             *config.Config
 	logLevel        *slog.LevelVar
+	sinks           logSinks // added with AddLogHandler
 
 	container *di.Container
 	steps     []step
@@ -181,7 +182,7 @@ func New(opts ...Option) (*App, error) {
 		}
 		a.log = NewLogger(os.Stderr, a.info.Profile, a.logLevel)
 	}
-	a.log = a.log.With("app", a.info.Name)
+	a.log = slog.New(newFanout(a.log.Handler(), &a.sinks)).With("app", a.info.Name)
 
 	c := di.New()
 	a.container = c

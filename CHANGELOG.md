@@ -11,6 +11,16 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **OpenTelemetry logs (`otel`):** `telemetry.logs_exporter: otlp` (or
+  `stdout`) sends every log record to the collector as well as to the usual
+  output, with its attributes (`request_id`, `tenant`...) and the trace and
+  span it was logged in; `telemetry.logs_level` (default `info`) sets what is
+  exported without changing the output's level. Records are batched; when the
+  collector cannot keep up, the bounded queue drops records instead of
+  blocking the code that logs.
+- **Core:** `App.AddLogHandler(h)` (Experimental) adds a log destination next
+  to the configured output, for exporter modules; loggers derived earlier
+  reach it too. Without one, logging costs what it did.
 - **Go 1.27.0 is the minimum** for every module (was 1.27.4, the newest patch
   release at the time). CI tests on Go 1.27.0 and on the latest stable Go.
   Build with the latest patch release: 1.27.4 fixed GO-2026-6859 in

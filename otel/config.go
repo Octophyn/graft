@@ -8,6 +8,7 @@ import "time"
 //	  exporter: otlp                       # none | stdout | otlp
 //	  endpoint: http://collector:4318      # OTLP/HTTP
 //	  sample_ratio: 0.1                    # keep 10% of new traces
+//	  logs_exporter: otlp                  # none | stdout | otlp: logs too, with their trace ids
 type Config struct {
 	// Enabled turns tracing on. When false nothing is installed and every
 	// instrumented call stays a no-op.
@@ -34,6 +35,14 @@ type Config struct {
 	// every component that reports them (HTTP, database pool, caches, jobs,
 	// messaging, runtime...), the same ones Prometheus scrapes at /metrics.
 	MetricsExporter string `config:"metrics_exporter" default:"none" validate:"oneof=none stdout otlp"`
+	// LogsExporter chooses where log records go, in addition to the
+	// application's own output: "none", "stdout", or "otlp" (the same
+	// endpoint, headers and TLS settings as traces). Records carry their
+	// attributes and the trace context they were logged in.
+	LogsExporter string `config:"logs_exporter" default:"none" validate:"oneof=none stdout otlp"`
+	// LogsLevel is the lowest level exported (debug, info, warn, error). It
+	// does not change the level of the application's own output.
+	LogsLevel string `config:"logs_level" default:"info" validate:"oneof=debug info warn error DEBUG INFO WARN ERROR"`
 	// MetricsInterval is how often metrics are pushed.
 	MetricsInterval time.Duration `config:"metrics_interval" default:"30s" validate:"min=1s"`
 	// BatchTimeout is how often buffered spans are flushed to the exporter.

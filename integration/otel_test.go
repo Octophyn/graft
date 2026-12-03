@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Octophyn/graft"
+	"github.com/Octophyn/graft/config"
 	"github.com/Octophyn/graft/otel"
 )
 
@@ -83,5 +84,40 @@ func TestOTLPMetricsReachARealCollector(t *testing.T) {
 		out, _ := exec.Command("podman", "logs", "graft-it-otel").CombinedOutput()
 		s := string(out)
 		return strings.Contains(s, name+"\n") || strings.Contains(s, "Name: "+name) && strings.Contains(s, name+"_seconds") && strings.Contains(s, "/it")
+	})
+}
+
+// Log records leave the process as OTLP/HTTP and arrive at a real collector
+// with their attributes and the trace they were logged in.
+func TestOTLPLogsReachARealCollector(t *testing.T) {
+	ep := need(t, "GRAFT_IT_OTLP_ENDPOINT")
+	if exec.Command("podman", "inspect", "graft-it-otel").Run() != nil {
+		t.Skip("container graft-it-otel not running")
+	}
+	name := "it-logs-" + time.Now().Format("150405.000")
+	app, err := graft.New(graft.Name(name), graft.WithLogger(quiet), graft.WithConfig(config.FromMap(map[string]any{
+		"telemetry": map[string]any{"exporter": "none", "logs_exporter": "otlp", "endpoint": "http://" + ep, "insecure": true,
+			"batch_timeout": "200ms"}})), otel.Module())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := app.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	sctx, span := graft.StartSpan(graft.WithRequestID(ctx, "rid-logs-1"), graft.SpanServer, "it.logs")
+	app.Logger().WarnContext(sctx, "payment retried", "order.id", "o-456")
+	traceID := graft.TraceID(sctx)
+	span.End(nil)
+	stopCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := app.Stop(stopCtx); err != nil { // flushes
+		t.Fatalf("flush: %v", err)
+	}
+	eventually(t, "the collector to log the record", 15*time.Second, func() bool {
+		out, _ := exec.Command("podman", "logs", "graft-it-otel").CombinedOutput()
+		s := string(out)
+		return strings.Contains(s, name) && strings.Contains(s, "payment retried") && strings.Contains(s, "o-456") &&
+			strings.Contains(s, "rid-logs-1") && strings.Contains(s, traceID)
 	})
 }

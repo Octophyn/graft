@@ -7,6 +7,7 @@
 # graft upgrade warns about every top-level name listed here.
 #
 # Columns (tab-separated): package, name ("*" is the whole package), kind, reason.
+github.com/Octophyn/graft	App.AddLogHandler	experimental	new; it may change in a minor release until it has been used for a while.
 github.com/Octophyn/graft	Describer	experimental	the protocol between the graft CLI and applications.
 github.com/Octophyn/graft	Report	experimental	the protocol between the graft CLI and applications.
 github.com/Octophyn/graft	ToolRunner	experimental	the protocol between the graft CLI and applications.
