@@ -20,7 +20,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          go-version: stable # the latest patched standard library
           cache-dependency-path: "**/go.sum"
       - run: make fuzz FUZZTIME=1m
       # A crash leaves the failing input under testdata/fuzz: keep it to reproduce locally.
@@ -40,6 +40,6 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          go-version: stable # the latest patched standard library
           cache-dependency-path: "**/go.sum"
       - run: make autobahn

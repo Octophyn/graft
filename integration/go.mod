@@ -1,31 +1,35 @@
 module github.com/Octophyn/graft/integration
 
-go 1.27.4
+go 1.27.0
 
 require (
-	github.com/Octophyn/graft v0.0.1
-	github.com/Octophyn/graft/cache v0.0.1
+	github.com/Octophyn/graft v0.0.2
+	github.com/Octophyn/graft/cache v0.0.2
 	github.com/Octophyn/graft/cache/redis v0.0.0-00010101000000-000000000000
-	github.com/Octophyn/graft/db v0.0.1
+	github.com/Octophyn/graft/db v0.0.2
 	github.com/Octophyn/graft/jobs v0.0.0-00010101000000-000000000000
-	github.com/Octophyn/graft/messaging v0.0.1
+	github.com/Octophyn/graft/messaging v0.0.2
 	github.com/Octophyn/graft/messaging/kafka v0.0.0
 	github.com/Octophyn/graft/messaging/nats v0.0.0-00010101000000-000000000000
 	github.com/Octophyn/graft/otel v0.0.0
 	github.com/Octophyn/graft/outbox v0.0.0
-	github.com/Octophyn/graft/security v0.0.1
+	github.com/Octophyn/graft/rpc v0.0.0
+	github.com/Octophyn/graft/security v0.0.2
 	github.com/Octophyn/graft/security/oauth2 v0.0.1
-	github.com/Octophyn/graft/web v0.0.1
+	github.com/Octophyn/graft/web v0.0.2
 	github.com/go-sql-driver/mysql v1.11.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/redis/go-redis/v9 v9.24.1
 	github.com/twmb/franz-go v1.22.4
 	github.com/twmb/franz-go/pkg/kadm v1.20.1
 	golang.org/x/oauth2 v0.38.0
+	google.golang.org/grpc v1.85.0
+	google.golang.org/protobuf v1.36.12
 )
 
 require (
 	filippo.io/edwards25519 v1.2.0 // indirect
+	github.com/Octophyn/graft/resilience v0.0.2 // indirect
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
@@ -63,12 +67,11 @@ require (
 	golang.org/x/text v0.44.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20261201194521-28d205f37f71 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261201194521-28d205f37f71 // indirect
-	google.golang.org/grpc v1.85.0 // indirect
-	google.golang.org/protobuf v1.36.12 // indirect
 )
 
 replace (
 	github.com/Octophyn/graft => ../
+	github.com/Octophyn/graft/actuator => ../actuator
 	github.com/Octophyn/graft/cache => ../cache
 	github.com/Octophyn/graft/cache/redis => ../cache/redis
 	github.com/Octophyn/graft/db => ../db
@@ -76,10 +79,11 @@ replace (
 	github.com/Octophyn/graft/messaging => ../messaging
 	github.com/Octophyn/graft/messaging/kafka => ../messaging/kafka
 	github.com/Octophyn/graft/messaging/nats => ../messaging/nats
-	github.com/Octophyn/graft/outbox => ../outbox
-	github.com/Octophyn/graft/security => ../security
-	github.com/Octophyn/graft/web => ../web
 	github.com/Octophyn/graft/otel => ../otel
-	github.com/Octophyn/graft/actuator => ../actuator
+	github.com/Octophyn/graft/outbox => ../outbox
+	github.com/Octophyn/graft/resilience => ../resilience
+	github.com/Octophyn/graft/rpc => ../rpc
+	github.com/Octophyn/graft/security => ../security
 	github.com/Octophyn/graft/security/oauth2 => ../security/oauth2
+	github.com/Octophyn/graft/web => ../web
 )

@@ -11,6 +11,17 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **Go 1.27.0 is the minimum** for every module (was 1.27.4, the newest patch
+  release at the time). CI tests on Go 1.27.0 and on the latest stable Go.
+  Build with the latest patch release: 1.27.4 fixed GO-2026-6859 in
+  `net/http`, which `web` uses. The modules carry the new minimum from their
+  next release.
+- **Integration suite:** Redis Sentinel failing over under a live store
+  (writes resume after about 2 seconds, nothing written before is lost); gRPC
+  through Envoy (metadata, deadlines, structured error codes, streaming and
+  health survive the HTTP/2 proxy); `make integration-versions` runs the
+  database tests on Postgres 15, 16 and 18 and MySQL 8.0, 8.4 and 9.
+
 ## 2026-12-03: v0.0.2 of every module
 
 Every published module is released one patch up: `v0.0.2`, and `v0.0.3` for

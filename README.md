@@ -88,7 +88,7 @@ Every import path starts with `github.com/Octophyn/graft`.
 
 ## Quick start
 
-Requires Go 1.27.4 or later.
+Requires Go 1.27.0 or later; use the latest 1.27.x (or newer) release, which carries the standard library's security fixes.
 
 ```bash
 go install github.com/Octophyn/graft/cmd/graft@latest
