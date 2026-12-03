@@ -35,10 +35,12 @@ func main() {
 }
 ```
 
-> **Status: pre-release (`v0.0.x`).** Every module is tagged `v0.0.1` and
-> versioned independently from here on. The v1 API of the core modules is
-> reviewed and frozen in the repository (see [Stability](#stability)), but an
-> independent security review and a long soak on Postgres are still to come.
+> **Status: pre-release (`v0.0.x`).** Every module is released and versioned on
+> its own (the latest are `v0.0.2`, and `v0.0.3` for some; see
+> [Versions](#versions)). The v1 API of the core modules is reviewed and frozen
+> in the repository (see [Stability](#stability)), and every integration is
+> tested against the real service it talks to (see [Development](#development)).
+> Still to come: an independent security review and a 24-hour soak.
 
 ## Why Graft
 
@@ -74,18 +76,19 @@ Every import path starts with `github.com/Octophyn/graft`.
 | `actuator` | Health, readiness, Prometheus metrics, operations endpoints | **v1** |
 | `security` | Authentication (JWT, OIDC, API keys, OAuth2 login, passkeys), authorization, CSRF, CORS, rate limits | **v1** |
 | `test` | In-process app testing helpers | **v1** |
-| `cache` (+ `cache/redis`) | Typed caches, memory or Redis, with a circuit breaker for the backend | pre-1.0 |
-| `jobs` | Durable background jobs and a distributed scheduler on your database | pre-1.0 |
-| `messaging` (+ `kafka`, `nats`) | Publish and consume with retries and dead-lettering | pre-1.0 |
+| `cache` (+ `cache/redis`) | Typed caches in memory or Redis (single server, Cluster, Sentinel), with a circuit breaker for the backend | pre-1.0 |
+| `jobs` | Durable background jobs, batches and a distributed scheduler on Postgres, MySQL 8.0.1+ or SQLite | pre-1.0 |
+| `messaging` (+ `kafka`, `nats`) | Publish and consume on Kafka or NATS JetStream with retries and dead-lettering | pre-1.0 |
 | `outbox` | Publish events atomically with database writes; inbox for exactly-once effects | pre-1.0 |
-| `otel` | OpenTelemetry traces and metrics | pre-1.0 |
-| `httpclient`, `resilience` | Outbound HTTP with retries, circuit breakers, bulkheads, rate limiters | pre-1.0 |
+| `otel` | OpenTelemetry traces and metrics over OTLP | pre-1.0 |
+| `httpclient`, `resilience` (+ `resilience/shed`) | Outbound HTTP with retries, circuit breakers, bulkheads, rate limiters, adaptive load shedding | pre-1.0 |
 | `rpc` | gRPC server with health, reflection and the same security | pre-1.0 |
-| `tenancy` | Tenant resolution, per-tenant settings and databases | pre-1.0 |
+| `tenancy` | Tenant resolution, per-tenant settings and a database per tenant | pre-1.0 |
+| `security/oauth2`, `security/webauthn`, `security/authserver`, `security/passwordx` | OAuth2/OIDC login (code + PKCE) and client, passkeys, a minimal authorization server, bcrypt and Argon2id | pre-1.0 |
 
 ## Quick start
 
-Requires Go 1.27 or later.
+Requires Go 1.27.4 or later.
 
 ```bash
 go install github.com/Octophyn/graft/cmd/graft@latest
@@ -96,9 +99,8 @@ GRAFT_PROFILE=dev go run .                 # http://localhost:8080
 
 While the repository is private, the `go` tool must fetch it directly and with
 your git credentials: run `go env -w GOPRIVATE='github.com/Octophyn/*'` once.
-Add modules with `go get github.com/Octophyn/graft/db@latest` (each module has
-its own version). To work against a checkout instead, use
-`make bin && bin/graft new shop --replace "$PWD"`.
+Add modules with `go get github.com/Octophyn/graft/db@latest`. To work against a
+checkout instead, use `make bin && bin/graft new shop --replace "$PWD"`.
 
 Open `http://localhost:8080/_graft/docs` for the generated API docs. During
 development, `graft dev` rebuilds and restarts on every change.
@@ -132,12 +134,46 @@ func Module() graft.Module {
 settings: JSON logs, no dev tools, management endpoints closed, and
 `database.migrate: auto` does not migrate. Use `GRAFT_PROFILE=dev` locally.
 
+## Connecting to your infrastructure
+
+Each backend is chosen and tuned in configuration, and anything configuration
+cannot express is added in code on top of it.
+
+| Backend | From configuration | In code |
+|---|---|---|
+| Postgres, MySQL 8.0+, SQLite | driver and DSN (TLS through the DSN), pool sizes, timeouts, migrations, several named datasources | `db.WithConnector`: your own `driver.Connector`, for cloud IAM sign-in (AWS RDS, Cloud SQL, Azure), rotating passwords, a private CA for MySQL, a custom dialer (Experimental) |
+| Kafka | TLS and mutual TLS; SASL PLAIN, SCRAM-SHA-256/512, OAUTHBEARER (client-credentials tokens, renewed), AWS MSK IAM | `kafka.DriverWith` or `kafka.OptionsFromSection`: any franz-go option or SASL mechanism (Kerberos, the AWS SDK's credentials) |
+| NATS JetStream | TLS and mutual TLS; user and password, token, `.creds` file, NKey seed | `nats.DriverWith` or `nats.OptionsFromSection`: any nats.go option |
+| Redis | single server, Cluster, Sentinel; ACL user and password; TLS and mutual TLS | `redis.DriverWith`: a credentials provider, a dialer, or a client you built |
+
+```yaml
+messaging:
+  driver: kafka
+  kafka:
+    brokers: [kafka-1:9093, kafka-2:9093]
+    tls: true
+    sasl_mechanism: OAUTHBEARER
+    sasl_oauth_token_url: https://idp.example.com/realms/prod/protocol/openid-connect/token
+    sasl_oauth_client_id: billing
+    sasl_oauth_client_secret: ${KAFKA_CLIENT_SECRET}
+```
+
 ## Documentation
 
 - [`MIGRATING_FROM_SPRING.md`](MIGRATING_FROM_SPRING.md): Spring Boot concepts
   mapped to Graft.
 - [`CHANGELOG.md`](CHANGELOG.md): changes in each release. `graft upgrade` finds
   the breaking ones in your code, and `--fix` applies the mechanical ones.
+
+## Versions
+
+Modules are versioned and tagged independently, with the directory as the tag
+prefix: `v0.0.2` is the core, `web/v0.0.2` the `web` module,
+`messaging/kafka/v0.0.3` the Kafka driver. A release covers only the modules
+that changed, so the versions of different modules differ; `go get
+github.com/Octophyn/graft/<module>@latest` takes the newest of each. Below
+`v1.0.0` no compatibility is promised; see [`CHANGELOG.md`](CHANGELOG.md) for
+what each release changed.
 
 ## Stability
 
@@ -157,10 +193,22 @@ covers only the core.
 make ci            # what CI runs: format, vet, race tests in every module,
                    # generated-code freshness, API and upgrade checks, doc lint
 make test          # race tests in every module, then allocation budgets
-make integration   # against real Postgres, MySQL, Redis, Kafka, NATS, an OTLP
-                   # collector and Keycloak, started with podman
+make integration   # against the real services, started with podman (below)
 make fuzz          # fuzz the parsers of untrusted input
+make vuln          # govulncheck over every module
 ```
+
+`make integration` starts Postgres, MySQL, Redis (single, Cluster, Sentinel),
+Kafka and NATS (single nodes and 3-node clusters), an OpenTelemetry collector
+and Keycloak, and tests every module against them: TLS and every
+authentication mode, databases and brokers killed under load, a cluster losing
+a node, tenant isolation, dead-lettering and de-duplication under redelivery,
+and an OAuth2 login through Keycloak. It needs podman and a few GB of memory,
+and takes about ten minutes.
+
+GitHub Actions runs `make ci` on every push and pull request, `govulncheck`
+weekly and on pull requests, and fuzzing and the Autobahn WebSocket suite
+weekly; Dependabot proposes dependency updates weekly.
 
 Run a single test from its module: `cd web && go test -race -run TestName ./...`.
 

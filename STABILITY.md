@@ -28,7 +28,7 @@ The exact exported API of the v1 modules is recorded in [`api/`](api/README.md) 
 - **Configuration.** Documented keys keep their meaning and defaults; new keys have defaults that preserve old behaviour. A key is renamed or removed only after a deprecation.
 - **Operations.** Log attribute names (`request_id`, `trace_id`, `tenant`...), metric names and health endpoint paths follow the same rule.
 - **Deprecation.** A deprecated API (`// Deprecated:` in its doc comment) stays for at least two minor releases and is removed no earlier than the next major version.
-- **Go versions.** The two most recent Go releases are supported.
+- **Go versions.** The two most recent Go releases are supported. Before `v1.0.0` the requirement is the `go` line of the modules' `go.mod` (today Go 1.27.4 or later), which may follow the latest release.
 
 ## What is not promised
 
@@ -54,4 +54,4 @@ CI runs gofmt, `go vet`, `go test -race` in every module, the generated-code fre
 
 ## Releasing
 
-Modules are tagged by directory (`web/v1.0.0`, `db/v1.0.0`...) in dependency order, with the workspace `replace` directives replaced by real versions in each `go.mod`.
+Modules are tagged by directory (`v0.0.2` for the core, `web/v0.0.2`, `messaging/kafka/v0.0.3`...) in dependency order, with the workspace `replace` directives replaced by real versions in each `go.mod`. Each module is versioned on its own: a release covers only the modules that changed (`scripts/release.sh`), and each one is built and tested on its own, as users get it, before it is tagged. Today every module is below `v1.0.0`; the promise above starts when the six v1 modules are tagged `v1.0.0`.

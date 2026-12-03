@@ -4,7 +4,7 @@ For a team that knows Spring Boot and is moving a service (or starting its next 
 
 **How to read the code in this guide.** Every Go excerpt is taken from `e2e/`, which CI builds and tests (file names are given); excerpts are abridged where a `...` or a comment says so. The Java excerpts are typical Spring code written for contrast; they are illustrations, not tested, and your project will differ.
 
-**Maturity.** `graft` (core), `web`, `db`, `actuator`, `security` and `test` carry the v1 promise (see `STABILITY.md`). `cache`, `jobs`, `messaging`, `outbox`, `otel`, `httpclient`, `resilience`, `rpc`, `tenancy` and the `security/*` sub-modules (`oauth2`, `authserver`, `passwordx`, `webauthn`) are used and tested but pre-1.0: their API may change in a minor release. Nothing has been released or tagged yet. The security review so far was done by the framework's author, not an independent party.
+**Maturity.** `graft` (core), `web`, `db`, `actuator`, `security` and `test` carry the v1 promise (see `STABILITY.md`). `cache`, `jobs`, `messaging`, `outbox`, `otel`, `httpclient`, `resilience`, `rpc`, `tenancy` and the `security/*` sub-modules (`oauth2`, `authserver`, `passwordx`, `webauthn`) are used and tested but pre-1.0: their API may change in a minor release. Every module is released as `v0.0.x` and versioned on its own (see `README.md`, "Versions"); below `v1.0.0` nothing is promised yet. The security review so far was done by the framework's author, not an independent party.
 
 ## 1. The shift in mental model
 
@@ -38,6 +38,7 @@ If one thing is going to surprise a Spring developer it is the first row: there 
 | Spring Data JPA repository | `db.NewRepository[T, ID](d, "table")`: `FindByID`, `Find(Page)`, `Insert`, `Save`, `Update`, `Delete`, `Count`, `Exists`, plus your own SQL | `e2e/notes.go` |
 | Flyway / Liquibase (`spring.flyway.enabled`, `flyway validate`, `flyway migrate`, `flyway repair`) | Embedded SQL files `001_name.up.sql` / `.down.sql` with checksums, applied at startup (`database.migrate: on\|off\|check\|auto`). `graft migrate up\|down\|status\|check` is `migrate`/`info`/`validate`; `migrate: check` refuses to start against a database that is behind or edited; `graft migrate resolve` is `repair`; schema drift detection (`graft migrate check`, `accept-schema`) compares the live schema with what the migrations produced | `e2e/migrations/` |
 | `spring.cache.type`, `@ConditionalOnProperty` on a cache, `DataSource` beans (primary + secondary), `@Qualifier` | `cache.driver` / `database.driver` / `messaging.driver` plus named instances: `cache.Typed(mgr, "users")`, `ds.Get("reporting")`, `brokers.Get("audit")` | `e2e/backends.go` |
+| `spring.datasource.*` / HikariCP settings, `spring.kafka.properties` (`sasl.mechanism`, `security.protocol`), a custom `DataSource` for AWS RDS IAM or a secrets manager | `database.*` and `messaging.kafka.*` keys (TLS; SASL PLAIN, SCRAM, OAUTHBEARER, AWS_MSK_IAM); in code, `db.WithConnector` for a `driver.Connector` of your own and `kafka.DriverWith` for any client option | `integration/connections_test.go` |
 | `@Cacheable`, `@CacheEvict` | `cache.Typed[K, V](mgr, "name")` (or `cache.NewMemory`) with `GetOrLoad` (concurrent lookups of one key share one load; errors are not cached) and an explicit `Delete` | `e2e/notes.go` |
 | `@Scheduled(cron = ...)` | `jobs.Cron("@hourly", nil)` registered on `jobs.Scheduler`; a tick fires once cluster-wide | `e2e/jobs.go` |
 | `@Async`, a task executor with a queue | `jobs.Define[Payload]("name")` and `Enqueue`: durable, retried with backoff, stored in your database. For fire-and-forget in-process work, a goroutine you manage. | `e2e/jobs.go` |
@@ -276,7 +277,7 @@ Read this before estimating a migration.
 4. **Zero values.** An absent JSON field and a field set to `0` are different things in the request but the same in a plain struct; use `web.Query[T]`'s `.Set` flag or a pointer when the difference matters (`e2e/params.go`).
 5. **Nothing is shared by default.** Beans are singletons because you provided them once; per-request state is created in the handler or read from the context.
 6. **Concurrency is yours.** The server is concurrent by construction; anything you keep in a struct field must be safe for concurrent use. `go test -race` is part of the culture; run it.
-7. **Unlimited by default.** The HTTP server has no global connection cap, and WebSocket/SSE `MaxConnections` is opt-in; put limits at the load balancer.
+7. **Unlimited by default, mostly.** The HTTP server has no global connection cap and no per-client connection limit; put those at the load balancer. WebSocket and SSE endpoints accept up to 1000 open connections each by default (`MaxConnections`; negative for unlimited).
 
 ## 6. A migration path that keeps you shipping
 

@@ -28,3 +28,5 @@ In scope: the Graft modules in this repository, and the code `graft generate` em
 ## What has been reviewed
 
 The security design has been reviewed by the framework's author; that is a self-review, not an independent audit.
+
+Automated checks: CI runs `govulncheck` over every module on pull requests and weekly, fuzzes the parsers of untrusted input weekly, and Dependabot proposes dependency updates weekly. TLS and every authentication mode of the integrations (Kafka SASL and OAUTHBEARER, NATS credentials, Redis and database TLS, OAuth2 login with PKCE) are tested against the real services in `make integration`.
