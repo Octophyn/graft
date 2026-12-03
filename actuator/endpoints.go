@@ -173,8 +173,10 @@ type pprofReq struct{ Name web.Path[string] }
 // ---- mounting
 
 func (m *Management) mount(r *web.Router) {
+	// The probes are open: a load balancer or Kubernetes calls them without
+	// credentials, so they must answer even when security denies by default.
 	hidden := func(name string) web.Endpoint[web.Empty, healthStatus] {
-		return web.Endpoint[web.Empty, healthStatus]{Name: name, Hidden: true}
+		return web.Endpoint[web.Empty, healthStatus]{Name: name, Hidden: true, Public: true}
 	}
 
 	live := hidden("actuator.liveness")
@@ -195,7 +197,7 @@ func (m *Management) mount(r *web.Router) {
 
 	if m.cfg.Metrics {
 		web.Get(r, "/metrics", web.Endpoint[web.Empty, metricsText]{
-			Name: "actuator.metrics", Hidden: true,
+			Name: "actuator.metrics", Hidden: true, Public: true, // scraped without credentials; serve it on the management port to keep it private
 			Run: func(context.Context, web.Empty) (metricsText, error) { return metricsText{m}, nil },
 		})
 	}

@@ -228,14 +228,21 @@ func TestDoctorChecks(t *testing.T) {
 func TestNewScaffoldsAProject(t *testing.T) {
 	dir := t.TempDir()
 	d := projectData{Name: "svc", Module: "example.com/svc", GoVersion: "1.27.3", GoMinor: "1.27",
-		GraftVersion: "v0.0.0", Replace: "/src/graft", EnvPrefix: "SVC"}
+		GraftVersion: "v0.0.0", Replace: "/src/graft", EnvPrefix: "SVC", Template: "rest", ReplaceModules: publishedModules}
+	projectTemplates[0].set(&d) // rest
 	if err := render(dir, d); err != nil {
 		t.Fatal(err)
 	}
 	for _, f := range []string{"go.mod", "main.go", "app_test.go", ".gitignore", "Dockerfile", "README.md",
-		"config/config.yaml", "config/config-prod.yaml", "internal/hello/hello.go"} {
+		"config/config.yaml", "config/config-dev.yaml", "config/config-prod.yaml", "internal/hello/hello.go",
+		"internal/notes/notes.go", "migrations/migrations.go", "migrations/001_init.up.sql"} {
 		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
 			t.Errorf("missing %s", f)
+		}
+	}
+	for _, f := range []string{"internal/greeter", "internal/worker"} {
+		if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
+			t.Errorf("%s belongs to another template", f)
 		}
 	}
 	mod, _ := os.ReadFile(filepath.Join(dir, "go.mod"))

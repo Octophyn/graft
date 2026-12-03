@@ -1,6 +1,6 @@
 // Command graft is the Graft developer CLI.
 //
-//	graft new <name>               scaffold a service
+//	graft new <name> [--template t] scaffold a service (rest, grpc, worker, full; graft new --list)
 //	graft docs diff old new        compare two descriptors; fail CI on breaking changes
 //	graft docs account <username>  print a username:hash entry for server.docs.secure.accounts
 //	graft doctor [pkg] [--profile prod]  static report: wiring, config provenance, API and production-readiness checks
@@ -19,9 +19,10 @@ import (
 const usage = `graft - Graft developer CLI
 
 Usage:
-  graft new <name> [--module path] [--replace path]
-        Create a new service. --replace points the generated go.mod at a local
-        checkout of Graft (useful until Graft is published).
+  graft new <name> [--template rest|grpc|worker|full] [--module path] [--replace path]
+        Create a new service from a template (default rest; graft new --list
+        describes them). --replace points the generated go.mod at a local
+        checkout of Graft.
   graft docs account <username>
         Print a "username:hash" entry for server.docs.secure.accounts. The
         password is read from standard input.

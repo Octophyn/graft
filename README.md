@@ -92,7 +92,7 @@ Requires Go 1.27.0 or later; use the latest 1.27.x (or newer) release, which car
 
 ```bash
 go install github.com/Octophyn/graft/cmd/graft@latest
-graft new shop
+graft new shop                # or --template grpc | worker | full (graft new --list)
 cd shop
 GRAFT_PROFILE=dev go run .                 # http://localhost:8080
 ```

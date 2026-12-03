@@ -4,12 +4,12 @@ MODULES := $(shell go list -m -f '{{.Dir}}')
 V1      := . web db actuator security test   # modules that carry the v1 API promise (see STABILITY.md)
 GRAFT   := bin/graft
 
-.PHONY: all ci test perf-check integration integration-versions autobahn vet fmt generate-check api-check api-update unpromised upgrade-check docs-lint bin fuzz vuln
+.PHONY: all ci test template-check perf-check integration integration-versions autobahn vet fmt generate-check api-check api-update unpromised upgrade-check docs-lint bin fuzz vuln
 
 all: ci
 
 # What CI runs.
-ci: fmt vet test generate-check api-check upgrade-check docs-lint
+ci: fmt vet test generate-check api-check upgrade-check docs-lint template-check
 
 bin:
 	@mkdir -p bin && go build -o $(GRAFT) ./cmd/graft
@@ -30,6 +30,11 @@ integration:
 	scripts/services.sh up
 	@eval "$$(scripts/services.sh env)"; cd integration && GRAFT_IT_REQUIRED=1 go test -race -count=1 -timeout 15m ./...
 	@eval "$$(scripts/services.sh env)"; cd outbox && GRAFT_OUTBOX_MYSQL_DSN="$$GRAFT_IT_MYSQL_DSN" go test -race -count=1 .
+
+# Every graft new template, rendered against this checkout, builds, vets and
+# passes its tests.
+template-check:
+	cd cmd/graft && GRAFT_TEMPLATE_TEST=1 go test -count=1 -run TestTemplatesBuildAndPass .
 
 # The timing budgets (hello within 3% of net/http, middleware no dearer than on
 # net/http), as ratios measured in one process; not in make ci (timings are noisy).

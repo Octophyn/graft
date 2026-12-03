@@ -1,0 +1,63 @@
+// Package worker is a sample background module: a message consumer whose
+// effect happens exactly once (the outbox's inbox), a durable job, and a
+// schedule that enqueues it. All of it is stored in the database, so it
+// survives restarts and runs once across any number of instances.
+package worker
+
+import (
+	"context"
+	"log/slog"
+	"time"
+
+	"github.com/Octophyn/graft"
+	"github.com/Octophyn/graft/db"
+	"github.com/Octophyn/graft/jobs"
+	"github.com/Octophyn/graft/messaging"
+	"github.com/Octophyn/graft/outbox"
+)
+
+// OrderPlaced is the event this worker consumes. Publish it with
+// outbox.Publish(ctx, ob, OrderPlacedTopic, ...) in the same transaction as
+// the write that caused it.
+type OrderPlaced struct {
+	OrderID string `json:"order_id"`
+	Total   int64  `json:"total"`
+}
+
+var (
+	OrderPlacedTopic = messaging.NewTopic[OrderPlaced]("orders.placed")
+	// DailyReport runs on a schedule; any job can also be enqueued from code.
+	DailyReport = jobs.Define[struct{}]("reports.daily")
+)
+
+func Module() graft.Module {
+	return graft.NewModule("worker",
+		graft.Invoke(func(c *messaging.Consumers, in *outbox.Inbox, d *db.DB) {
+			// Brokers deliver at least once; Idempotent records the message id
+			// in the same transaction as the insert, so a redelivery is a no-op.
+			messaging.Subscribe(c, OrderPlacedTopic, "orders-seen",
+				outbox.Idempotent(in, "orders-seen", func(ctx context.Context, ev OrderPlaced) error {
+					_, err := d.Exec(ctx, "INSERT INTO orders_seen (order_id, total, seen_at) VALUES ("+
+						d.Dialect().Placeholder(1)+", "+d.Dialect().Placeholder(2)+", "+d.Dialect().Placeholder(3)+")",
+						ev.OrderID, ev.Total, time.Now().UTC())
+					return err
+				}),
+				messaging.From(messaging.Earliest))
+		}),
+		graft.Invoke(func(w *jobs.Worker, s *jobs.Scheduler, d *db.DB, log *slog.Logger) error {
+			DailyReport.Handle(w, func(ctx context.Context, _ struct{}) error {
+				var n int64
+				if err := d.QueryRow(ctx, "SELECT COUNT(*) FROM orders_seen").Scan(&n); err != nil {
+					return err // retried with backoff, then dead-lettered (see the jobs admin endpoints)
+				}
+				log.InfoContext(ctx, "daily report", "orders_seen", n)
+				return nil
+			})
+			daily, err := jobs.Cron("0 6 * * *", time.UTC) // 06:00 UTC, once across all instances
+			if err != nil {
+				return err
+			}
+			return jobs.Add(s, "daily-report", daily, DailyReport, struct{}{})
+		}),
+	)
+}

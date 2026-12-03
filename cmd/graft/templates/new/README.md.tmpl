@@ -1,22 +1,58 @@
 # {{.Name}}
 
-A [Graft](https://github.com/Octophyn/graft) service.
+A [Graft](https://github.com/Octophyn/graft) service, created with `graft new --template {{.Template}}`.
 
 ```bash
 graft dev                     # http://localhost:8080 , rebuilds and restarts on change, dev UI at /_graft/
 GRAFT_PROFILE=dev go run .    # plain run, no reload (without the profile it runs as prod)
 open http://localhost:8080/_graft/docs   # API docs with a try-it console
-curl localhost:8080/api/v1/hello/ada
 go test ./...
 ```
+{{- if .Hello}}
+
+```bash
+curl localhost:8080/api/v1/hello/ada
+```
+{{- end}}
+{{- if .Notes}}
+
+The notes API stores data in SQLite during development ({{.Name}}.db). Reads are
+open; writes need an API key, read from `{{.EnvPrefix}}_API_KEY`:
+
+```bash
+export {{.EnvPrefix}}_API_KEY=$(openssl rand -hex 24)
+curl -X POST localhost:8080/api/v1/notes -H "X-API-Key: ${{.EnvPrefix}}_API_KEY" -H 'Content-Type: application/json' -d '{"title":"Buy milk"}'
+curl localhost:8080/api/v1/notes
+```
+{{- end}}
+{{- if .GRPC}}
+
+The gRPC server listens on port 50051; in dev, reflection lets `grpcurl` discover it:
+
+```bash
+grpcurl -plaintext -d '"ada"' localhost:50051 {{.Name}}.v1.Greeter/Greet
+```
+{{- end}}
+{{- if .Worker}}
+
+The worker consumes `orders.placed` events (recording each order exactly once,
+even when the broker redelivers) and runs the `reports.daily` job every day at
+06:00 UTC, once across all instances. Jobs, schedules and the inbox are stored
+in the database. Health: `curl localhost:8080/readyz`.
+{{- end}}
 
 ## Tooling
 
 ```bash
 graft generate                # request binders/validators without reflection + API docs from your Go comments (commit graft_gen.go)
 graft doctor                  # wiring, config provenance (which source won), API checks
+graft doctor --profile prod   # production readiness: what production would report
 graft docs build              # docs/graft.api.json + docs/index.html (self-contained)
 graft docs diff old.json docs/graft.api.json   # breaking-change check for CI
+{{- if .DB}}
+graft migrate status          # migrations applied, pending, edited or dirty
+graft migrate new add_index   # a new migration pair in migrations/
+{{- end}}
 ```
 
 ## Layout
@@ -24,7 +60,27 @@ graft docs diff old.json docs/graft.api.json   # breaking-change check for CI
 | Path | Purpose |
 |---|---|
 | `main.go` | the list of modules that make up the app |
+{{- if .Hello}}
 | `internal/hello/` | a feature module: service, typed request/response, endpoint |
+{{- end}}
+{{- if .Notes}}
+| `internal/notes/` | a repository over the database, typed endpoints, a typed 404, protected writes |
+{{- end}}
+{{- if .GRPC}}
+| `internal/greeter/` | a typed gRPC service |
+{{- end}}
+{{- if .Worker}}
+| `internal/worker/` | an exactly-once message consumer, a durable job and its schedule |
+{{- end}}
+{{- if .DB}}
+| `migrations/` | SQL migrations, embedded and applied at startup in dev and test |
+{{- end}}
 | `config/config.yaml` | base configuration; `config-prod.yaml` overrides it when `GRAFT_PROFILE=prod` |
 
 Configuration precedence, low to high: defaults < `config.yaml` < `config-{profile}.yaml` < `.env` < environment (`{{.EnvPrefix}}_SERVER_PORT`) < flags (`--server.port=9090`).
+{{- if .DB}}
+
+In production (the `prod` profile) the database is Postgres, and its connection
+string must come from the environment: `{{.EnvPrefix}}_DATABASE_DSN=postgres://...`.
+Run `graft migrate up` as a deploy step; the replicas only check the schema.
+{{- end}}

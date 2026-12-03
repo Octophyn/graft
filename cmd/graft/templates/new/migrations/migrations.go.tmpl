@@ -1,0 +1,9 @@
+// Package migrations embeds the SQL migrations, applied at startup when
+// database.migrate allows it (auto: in dev and test, not in prod; see
+// config/config-prod.yaml). Add files as NNN_name.up.sql / NNN_name.down.sql.
+package migrations
+
+import "embed"
+
+//go:embed *.sql
+var Files embed.FS

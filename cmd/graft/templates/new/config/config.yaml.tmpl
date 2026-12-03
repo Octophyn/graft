@@ -2,3 +2,25 @@
 # with environment variables ({{.EnvPrefix}}_<SECTION>_<KEY>) or flags (--section.key=value).
 server:
   port: 8080
+{{- if .GRPC}}
+
+grpc:
+  port: 50051
+{{- end}}
+{{- if .DB}}
+
+database:
+  # SQLite, a file next to the binary: nothing to install for development.
+  # Production uses Postgres (config-prod.yaml); MySQL works too (driver: mysql).
+  driver: sqlite
+  dsn: "file:{{.Name}}.db?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_txlock=immediate"
+  max_open_conns: 4
+  migrate: auto   # apply migrations at startup in dev and test; not in prod
+{{- end}}
+{{- if .Notes}}
+
+security:
+  # Endpoints need a login unless they say Public. The write endpoints accept
+  # the key in {{.EnvPrefix}}_API_KEY, sent as the X-API-Key header.
+  default_access: authenticated
+{{- end}}

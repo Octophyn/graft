@@ -1,0 +1,6 @@
+{{- if .Worker}}
+DROP TABLE orders_seen;
+{{- end}}
+{{- if .Notes}}
+DROP TABLE notes;
+{{- end}}

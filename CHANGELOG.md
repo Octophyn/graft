@@ -11,6 +11,22 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **`graft new --template rest|grpc|worker|full`** (`graft new --list`):
+  `rest` adds notes in a database (SQLite in development, Postgres in
+  production, embedded migrations) with writes behind an API key; `grpc` a
+  typed gRPC service; `worker` a durable job on a schedule and an
+  exactly-once message consumer; `full` all of them. Each comes with tests,
+  a `config-dev.yaml` that turns on Graft Docs, and a production config that
+  takes secrets from the environment. `make template-check` (in `make ci`)
+  builds, vets and tests every template against the checkout.
+- **Fix (`actuator`): the probes and `/metrics` answer without credentials
+  under deny-by-default security.** `/healthz`, `/readyz`, `/startupz` and
+  `/metrics` were not marked public, so with `security.Module()` and its
+  default `default_access: authenticated` they answered 401 and load balancer
+  or Kubernetes probes failed. To keep `/metrics` private, serve it on the
+  management port.
+- **Fix (`db`): migrations embedded at the root of a package** (`//go:embed
+  *.sql`, `db.WithMigrations(files, ".")`) failed with "file does not exist".
 - **OpenTelemetry logs (`otel`):** `telemetry.logs_exporter: otlp` (or
   `stdout`) sends every log record to the collector as well as to the usual
   output, with its attributes (`request_id`, `tenant`...) and the trace and
