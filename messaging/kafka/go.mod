@@ -3,8 +3,8 @@ module github.com/Octophyn/graft/messaging/kafka
 go 1.27.0
 
 require (
-	github.com/Octophyn/graft v0.0.2
-	github.com/Octophyn/graft/messaging v0.0.2
+	github.com/Octophyn/graft v0.1.0
+	github.com/Octophyn/graft/messaging v0.1.0
 	github.com/twmb/franz-go v1.22.4
 	github.com/twmb/franz-go/pkg/kadm v1.20.1
 	github.com/twmb/franz-go/pkg/kfake v0.0.0-20261202043453-99bb88a502d6
