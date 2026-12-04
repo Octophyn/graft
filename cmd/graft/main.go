@@ -45,6 +45,13 @@ Usage:
   graft version
         The CLI's version and the Graft modules the current project uses.
 
+  graft tool <name> | jobs | outbox | messaging dlq | cache | tenants | db | logs level
+        Operator commands, run by the application itself in tool mode (its
+        configuration, database and broker): inspect and repair jobs, parked
+        outbox messages and dead letters; invalidate shared cache entries;
+        migrate tenant databases; seed, describe or open the database; change
+        a running app's log level. graft ops lists every form.
+
   graft docs account <username>
         Print a "username:hash" entry for server.docs.secure.accounts. The
         password is read from standard input.
@@ -153,6 +160,16 @@ func main() {
 		err = cmdHealth(args)
 	case "version", "--version":
 		err = cmdVersion(args)
+	case "tool":
+		err = cmdTool(args)
+	case "jobs", "outbox", "messaging", "cache", "tenants":
+		err = runToolCommand(os.Args[1], args)
+	case "db":
+		err = cmdDB(args)
+	case "logs":
+		err = cmdLogs(args)
+	case "ops":
+		fmt.Println(opsUsage)
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 	default:

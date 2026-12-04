@@ -11,6 +11,16 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **CLI, operator commands:** run by the application's own binary in tool
+  mode, so they use its configuration, database and broker, and cost nothing
+  unless invoked. `graft tool <name>` runs a command the application registers
+  (a `graft.ToolRunner`); `graft jobs` (stats, dead, get, retry, delete,
+  batches, cancel or retry a batch), `graft outbox` (status, parked, replay,
+  delete), `graft messaging dlq list|replay` (on Kafka and NATS; replay
+  republishes to the source topic once), `graft cache invalidate|delete-key`
+  (shared stores), `graft tenants migrate|status`, `graft db seed|schema|shell`,
+  `graft migrate redo` and `graft logs level` (a running app's log level).
+  Commands that change data need `--yes`.
 - **CLI, production toolkit:** `graft run` (once, by profile), `graft build`
   (runs `graft check`, then a reproducible static binary; `--image` builds
   the Dockerfile with podman or docker, `--push` pushes it), `graft check`
