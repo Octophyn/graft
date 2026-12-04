@@ -7,6 +7,13 @@ go {{.GoVersion}}
 require (
 	github.com/Octophyn/graft {{.GraftVersion}}
 	github.com/Octophyn/graft/web {{.GraftVersion}}
+{{- if .DB}}
+	github.com/jackc/pgx/v5 {{.PgxVersion}}
+	modernc.org/sqlite {{.SQLiteVersion}}
+{{- end}}
+{{- if .GRPC}}
+	google.golang.org/protobuf {{.ProtobufVersion}}
+{{- end}}
 )
 {{- if .Replace}}
 

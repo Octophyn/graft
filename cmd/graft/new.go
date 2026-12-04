@@ -20,8 +20,19 @@ var newTemplates embed.FS
 
 var projectName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 
+// The third-party modules a new project imports directly, at the versions Graft is
+// tested with (a test keeps them equal to e2e/go.mod). Pinned, go mod tidy
+// has nothing to look up, and a new project does not start on whatever
+// release is newest that day.
+const (
+	pgxVersion      = "v5.13.0"
+	sqliteVersion   = "v1.64.0"
+	protobufVersion = "v1.36.12" // the gRPC template's well-known types
+)
+
 type projectData struct {
 	Name, Module, GoVersion, GoMinor, GraftVersion, Replace, EnvPrefix string
+	PgxVersion, SQLiteVersion, ProtobufVersion                         string
 
 	// Template is the template's name; the flags below are what it includes.
 	Template string
@@ -109,6 +120,7 @@ func cmdNew(args []string) error {
 	d := projectData{
 		Name: name, Module: name, GoVersion: goVer, GoMinor: majorMinor(goVer),
 		GraftVersion: "v0.0.2", EnvPrefix: strings.ToUpper(strings.ReplaceAll(name, "-", "_")),
+		PgxVersion: pgxVersion, SQLiteVersion: sqliteVersion, ProtobufVersion: protobufVersion,
 	}
 	if m := flags["module"]; m != "" {
 		d.Module = m
@@ -154,7 +166,7 @@ func cmdNew(args []string) error {
 		}
 	}
 	if abs, err := filepath.Abs(dir); err == nil {
-		if err := cmdGenerate([]string{abs + "/..."}); err != nil { // generated binders + docs from comments
+		if err := cmdGenerate([]string{abs + "/...", "--no-docs"}); err != nil { // generated binders + docs from comments
 			fmt.Println("warning: graft generate failed:", err)
 		}
 	}

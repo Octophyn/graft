@@ -52,3 +52,16 @@ func TestTemplatesBuildAndPass(t *testing.T) {
 		})
 	}
 }
+
+// The modules a new project imports directly start at the versions Graft is tested with.
+func TestTemplateDriverVersionsAreTheTestedOnes(t *testing.T) {
+	mod, err := os.ReadFile("../../e2e/go.mod")
+	if err != nil {
+		t.Skip("not in the workspace")
+	}
+	for path, v := range map[string]string{"github.com/jackc/pgx/v5": pgxVersion, "modernc.org/sqlite": sqliteVersion, "google.golang.org/protobuf": protobufVersion} {
+		if !strings.Contains(string(mod), path+" "+v) {
+			t.Errorf("new projects get %s %s, but e2e tests another version: update the constant in new.go", path, v)
+		}
+	}
+}

@@ -51,8 +51,9 @@ func main() {
 - **One response envelope.** Successes and errors share one JSON shape, and
   errors carry stable codes (`errs.NotFound("ORDER_NOT_FOUND", ...)`).
 - **Generated code instead of reflection.** `graft generate` writes typed
-  request binders and DI wiring. A reflective fallback behaves identically, and
-  CI checks that the two agree.
+  request binders, JSON response encoders and DI wiring. A reflective fallback
+  behaves identically (the encoders write the same bytes as `encoding/json`),
+  and CI checks that the two agree.
 - **Constructor injection by type**, with start/stop in dependency order and
   graceful shutdown. A component opts in by implementing `Start`, `Stop` or `Run`.
 - **Layered configuration** (YAML, profiles, environment, flags), bound to
