@@ -203,10 +203,13 @@ gate (format, vet, lint, generated code, race tests, vulnerabilities,
 production-readiness checks), `graft build` the release build (and
 `--image` the container), `graft test`, `graft run`, `graft routes`,
 `graft config validate|show|explain`, `graft health`, `graft migrate ...` and
-`graft version`. In operation, `graft jobs`, `graft outbox`, `graft messaging
+`graft version`; `graft security check`, `graft sbom` and `graft licenses
+check` cover security and the supply chain, `graft services up` starts the
+development databases and brokers, `graft bench` keeps benchmark baselines.
+In operation, `graft jobs`, `graft outbox`, `graft messaging
 dlq`, `graft cache`, `graft tenants`, `graft db` and `graft tool <name>` (your
 application's own commands) inspect and repair a running system through the
-application's binary; `graft help` and `graft ops` list them all.
+application's binary, one at a time or at the `graft console` prompt; `graft help` and `graft ops` list them all.
 
 `make integration` starts Postgres, MySQL, Redis (single, Cluster, Sentinel),
 Kafka and NATS (single nodes and 3-node clusters), an OpenTelemetry collector

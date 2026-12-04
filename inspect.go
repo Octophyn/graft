@@ -1,6 +1,7 @@
 package graft
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -37,12 +38,21 @@ type ToolRunner interface {
 	RunTool(ctx context.Context, name string, args []string, out io.Writer) (handled bool, err error)
 }
 
-// runTool offers the command in spec to every ToolRunner.
+// runTool offers the command in spec to every ToolRunner. The spec
+// "console" reads commands from standard input instead, one per line, and
+// runs each in this one wired application until "exit" or end of input.
 func (a *App) runTool(spec string) error {
 	fields := strings.Fields(spec)
 	if len(fields) == 0 {
 		return fmt.Errorf("%s is empty", EnvTool)
 	}
+	if len(fields) == 1 && fields[0] == "console" {
+		return a.console(os.Stdin, os.Stdout, os.Stderr)
+	}
+	return a.dispatchTool(fields, os.Stdout)
+}
+
+func (a *App) dispatchTool(fields []string, out io.Writer) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 	for _, inst := range a.container.Instances() {
@@ -50,12 +60,47 @@ func (a *App) runTool(spec string) error {
 		if !ok {
 			continue
 		}
-		handled, err := r.RunTool(ctx, fields[0], fields[1:], os.Stdout)
+		handled, err := r.RunTool(ctx, fields[0], fields[1:], out)
 		if handled {
 			return err
 		}
 	}
 	return fmt.Errorf("no component of this application handles the tool command %q (is the module that provides it installed?)", fields[0])
+}
+
+const consoleHelp = `Commands are the graft operator commands without "graft", for example:
+  migrate status | db query SELECT count(*) FROM users | db schema
+  jobs stats | outbox status | cache invalidate products 42 --yes
+and any command your application registers. Commands that change data need
+--yes, as on the command line. exit (or Ctrl-D) leaves.`
+
+// console is the interactive form of tool mode: the application is wired
+// once and each line is a tool command. A failing command is reported and
+// the console goes on.
+func (a *App) console(in io.Reader, out, prompt io.Writer) error {
+	fmt.Fprintf(prompt, "%s console (profile %s). help lists commands, exit leaves.\n", a.info.Name, a.info.Profile)
+	sc := bufio.NewScanner(in)
+	sc.Buffer(make([]byte, 64<<10), 1<<20)
+	for {
+		fmt.Fprint(prompt, "graft> ")
+		if !sc.Scan() {
+			fmt.Fprintln(prompt)
+			return sc.Err()
+		}
+		fields := strings.Fields(sc.Text())
+		switch {
+		case len(fields) == 0:
+			continue
+		case fields[0] == "exit" || fields[0] == "quit":
+			return nil
+		case fields[0] == "help":
+			fmt.Fprintln(out, consoleHelp)
+			continue
+		}
+		if err := a.dispatchTool(fields, out); err != nil {
+			fmt.Fprintln(prompt, "error:", err)
+		}
+	}
 }
 
 // Describer is implemented by components that can emit build artifacts
@@ -78,11 +123,16 @@ type Report struct {
 	Artifacts []string       `json:"artifacts,omitempty"`
 	// Conditions lists every graft.When group and whether it was applied.
 	Conditions []ConditionReport `json:"conditions,omitempty"`
+	// ConfigDir is the directory the configuration files are read from.
+	ConfigDir string `json:"config_dir,omitempty"`
 }
 
 // Inspect returns the static report for a built (not started) application.
 func (a *App) Inspect() Report {
-	r := Report{App: a.info, Graph: a.container.Graph(), Config: a.cfg.Explain(), Conditions: a.conditions}
+	r := Report{App: a.info, Graph: a.container.Graph(), Config: a.cfg.Explain(), Conditions: a.conditions, ConfigDir: a.configDir}
+	if r.ConfigDir == "" {
+		r.ConfigDir = "."
+	}
 	for _, m := range a.modules {
 		r.Modules = append(r.Modules, m.name)
 	}

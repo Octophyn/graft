@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/Octophyn/graft"
@@ -24,8 +23,6 @@ func backendChecks(rep graft.Report, add func(level, where, msg string)) {
 			add("warning", "config "+c.Key, "the in-memory broker loses undelivered messages on restart and is not shared between replicas; select a real driver (kafka, nats) in the prod profile")
 		case isDatabaseDriverKey(c.Key) && isSQLite(c.Value) && prod:
 			add("warning", "config "+c.Key, "SQLite in the prod profile: a single-file database cannot be shared between replicas; use a server database")
-		case c.Value == "******" && prod && strings.HasSuffix(c.Source, ".yaml"):
-			add("warning", "config "+c.Key, fmt.Sprintf("a secret is set in %s, which is committed with the code; provide it from the environment or a secret store", c.Source))
 		}
 	}
 }

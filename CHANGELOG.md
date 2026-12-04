@@ -11,6 +11,32 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **CLI, security and supply chain:** `graft security check` (the security
+  findings of `doctor` for a profile, default prod, plus API docs served
+  without a login, and govulncheck unless `--offline`), `graft secret new`
+  (a random key or token), `graft password hash|verify` (PBKDF2, the format of
+  `security.DefaultHasher`, read from standard input), `graft sbom` (a
+  CycloneDX 1.5 SBOM of the modules linked into a binary) and
+  `graft licenses [check]` (the license of every linked module; `check` fails
+  on denied or unrecognised ones). CLI only.
+- **CLI, development and operation:** `graft console` (an interactive prompt in
+  one wired application: each line is an operator command), `graft db query`
+  (one statement, rows as a table or JSON; anything but a read needs `--yes`),
+  `graft call METHOD path` (one HTTP request to a running app), `graft
+  services up|down|status` (postgres, mysql, redis, nats, kafka and jaeger in
+  containers for development; with no names, what `go.mod` uses),
+  `graft bench save|compare` (benchmark baselines; exits 1 on a regression) and
+  `graft completion bash|zsh|fish`.
+- **`graft doctor` (behaviour):** a secret in a configuration file is reported
+  only when the file holds the value itself, no longer for a `${VAR}`
+  reference; such a value in the prod profile is now an **error** (was a
+  warning), so `graft check` and `doctor --fail-on error` fail on it.
+- **Core:** `graft.Report` (Experimental) gains `ConfigDir`; tool mode accepts
+  `GRAFT_TOOL=console` (commands from standard input).
+- **Licensing:** every published module now carries the LICENSE file (a
+  module's zip holds only its own directory, which is where pkg.go.dev and
+  license scanners look).
+
 - **CLI, operator commands:** run by the application's own binary in tool
   mode, so they use its configuration, database and broker, and cost nothing
   unless invoked. `graft tool <name>` runs a command the application registers

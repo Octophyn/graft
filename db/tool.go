@@ -459,11 +459,16 @@ func (d *DB) migrationInfo(ctx context.Context, name string) migrationsInfo {
 //	db seed <file.sql>... --yes   run each file in a transaction of its own
 //	db schema [--json]            the live schema, as the drift check sees it
 //	db dsn                        the driver and DSN (for graft db shell)
-const dbToolUsage = "db seed <file.sql>... --yes | db schema [--json] | db dsn"
+//	db query <sql> [--limit N] [--json] [--yes]
+//	                              run one statement; anything but a read needs --yes
+const dbToolUsage = "db seed <file.sql>... --yes | db schema [--json] | db dsn | db query <sql> [--limit N] [--json] [--yes]"
 
 func (d *DB) runDBTool(ctx context.Context, args []string, out io.Writer) error {
 	if len(args) == 0 {
 		return fmt.Errorf("usage: %s", dbToolUsage)
+	}
+	if args[0] == "query" {
+		return d.toolQuery(ctx, args[1:], out)
 	}
 	var files []string
 	yes, asJSON := false, false
@@ -605,5 +610,141 @@ func (t *TenantDBs) toolTenant(ctx context.Context, id, cmd string, out io.Write
 		return err
 	}
 	printStatus(out, sts)
+	return nil
+}
+
+// readOnlyStatement reports whether a statement only reads, by its first
+// keyword. A read still runs in a transaction that is rolled back, which
+// also undoes a data-modifying CTE (WITH ... DELETE) where the database
+// supports it.
+func readOnlyStatement(q string) bool {
+	f := strings.Fields(strings.ToUpper(q))
+	if len(f) == 0 {
+		return false
+	}
+	switch strings.TrimLeft(f[0], "(") {
+	case "SELECT", "WITH", "SHOW", "EXPLAIN", "DESCRIBE", "DESC", "VALUES", "TABLE", "PRAGMA":
+		return true
+	}
+	return false
+}
+
+// toolQuery is db query: one statement, its rows as a table (or JSON).
+func (d *DB) toolQuery(ctx context.Context, args []string, out io.Writer) error {
+	limit, yes, asJSON := 100, false, false
+	var words []string
+	for i := 0; i < len(args); i++ {
+		switch a := args[i]; a {
+		case "--yes":
+			yes = true
+		case "--json":
+			asJSON = true
+		case "--limit":
+			if i+1 >= len(args) {
+				return fmt.Errorf("--limit needs a value")
+			}
+			i++
+			n, err := strconv.Atoi(args[i])
+			if err != nil || n < 1 {
+				return fmt.Errorf("--limit wants a positive number")
+			}
+			limit = n
+		default:
+			words = append(words, a)
+		}
+	}
+	q := strings.TrimSuffix(strings.TrimSpace(strings.Join(words, " ")), ";")
+	if q == "" {
+		return fmt.Errorf("usage: db query <sql> [--limit N] [--json] [--yes]")
+	}
+	read := readOnlyStatement(q)
+	if !read && !yes {
+		return fmt.Errorf("db query changes the %s database (profile %q): add --yes to confirm", d.dialect.Name(), d.profile)
+	}
+	tx, err := d.pool.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck // after Commit it is a no-op
+	if !read {
+		res, err := tx.ExecContext(ctx, q)
+		if err != nil {
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		fmt.Fprintf(out, "%d row(s) affected\n", n)
+		return nil
+	}
+	rows, err := tx.QueryContext(ctx, q)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	cols, err := rows.Columns()
+	if err != nil {
+		return err
+	}
+	var all [][]any
+	more := false
+	for rows.Next() {
+		if len(all) == limit {
+			more = true
+			break
+		}
+		vals := make([]any, len(cols))
+		ptrs := make([]any, len(cols))
+		for i := range vals {
+			ptrs[i] = &vals[i]
+		}
+		if err := rows.Scan(ptrs...); err != nil {
+			return err
+		}
+		for i, v := range vals {
+			if b, ok := v.([]byte); ok {
+				vals[i] = string(b)
+			}
+		}
+		all = append(all, vals)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if asJSON {
+		objs := make([]map[string]any, len(all))
+		for i, r := range all {
+			objs[i] = map[string]any{}
+			for j, c := range cols {
+				objs[i][c] = r[j]
+			}
+		}
+		return writeJSON(out, objs)
+	}
+	tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(tw, strings.Join(cols, "\t"))
+	for _, r := range all {
+		cells := make([]string, len(r))
+		for i, v := range r {
+			switch t := v.(type) {
+			case nil:
+				cells[i] = "NULL"
+			case time.Time:
+				cells[i] = t.Format(time.RFC3339Nano)
+			default:
+				cells[i] = strings.Join(strings.Fields(fmt.Sprint(t)), " ")
+			}
+		}
+		fmt.Fprintln(tw, strings.Join(cells, "\t"))
+	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	if more {
+		fmt.Fprintf(out, "(first %d rows; --limit N for more)\n", limit)
+	} else {
+		fmt.Fprintf(out, "(%d row(s))\n", len(all))
+	}
 	return nil
 }

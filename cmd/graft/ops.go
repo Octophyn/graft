@@ -32,6 +32,8 @@ Commands that change data need --yes.
   graft cache delete-key <store-key>... [--instance n] --yes
   graft tenants migrate <id>... --yes | tenants status <id>...
   graft db seed <file.sql>... --yes | db schema [--json] | db shell
+  graft db query <sql> [--limit N] [--json] [--yes]   (anything but a read needs --yes)
+  graft console                      all of the above at an interactive prompt, in one process
   graft logs level [debug|info|warn|error] [--url http://localhost:8080] [--token t]
         (against a running application: its /_graft/loggers endpoint)`
 

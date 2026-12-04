@@ -297,7 +297,6 @@ func TestDoctorBackendChecks(t *testing.T) {
 		{"warning", "messaging.driver", "in-memory broker"},
 		{"warning", "database.driver", "SQLite"},
 		{"warning", "datasources.reporting.driver", "SQLite"},
-		{"warning", "database.dsn", "secret is set in config.yaml"},
 	} {
 		if w.sub == "per replica" {
 			w.sub = "own copy"

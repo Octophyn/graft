@@ -8,6 +8,8 @@
 //	graft dev [pkg]                run the app, rebuilding and restarting on change, with the dev UI
 //	graft run|build|check|test|fmt|vet|lint|vuln  run, release build and the CI quality gate
 //	graft config|routes|health|version             configuration, endpoints, probes, versions
+//	graft console|call|services|bench              interactive operator console, HTTP calls, dev containers, benchmark baselines
+//	graft security check|secret|password|sbom|licenses  security gate, secrets, password hashes, supply chain
 //	graft api snapshot|check|diff  record the exported API, and check that a change keeps it compatible
 //	graft migrate ...              create, lint, run and check database migrations
 //	graft upgrade [dir...]         find (and with --fix, rewrite) what an upgrade of Graft breaks in your app
@@ -51,6 +53,30 @@ Usage:
         outbox messages and dead letters; invalidate shared cache entries;
         migrate tenant databases; seed, describe or open the database; change
         a running app's log level. graft ops lists every form.
+  graft console [--profile p] [--pkg dir]
+        An interactive prompt in one wired application: each line is an
+        operator command (db query SELECT ..., jobs stats, migrate status).
+  graft call <METHOD> <path> [--url u] [--data json|@file|-] [-H "K: v"] [--token t]
+        Send one HTTP request to a running application (gRPC: use grpcurl).
+  graft services up [service...] | down [service...] | status
+        Development dependencies in containers: postgres, mysql, redis, nats,
+        kafka, jaeger (with no names, what go.mod uses).
+  graft bench save|compare [packages] [--name base] [--threshold 10]
+        Save a benchmark baseline, then compare a later run against it.
+
+  graft security check [pkg] [--profile prod] [--offline]
+        Security findings in the configuration and endpoints, secrets written
+        into configuration files, and govulncheck.
+  graft secret new [--bytes 32] [--format base64url|base64|hex]
+        A random secret for signing keys, session secrets and tokens.
+  graft password hash | graft password verify <hash>
+        A PBKDF2 password hash (security.DefaultHasher's format), from stdin.
+  graft sbom [binary] [--out file]
+        A CycloneDX SBOM of the modules linked into the binary.
+  graft licenses [check] [--deny list] [--json]
+        The license of every linked module; check fails on denied or unknown ones.
+  graft completion bash|zsh|fish
+        Shell completion for graft.
 
   graft docs account <username>
         Print a "username:hash" entry for server.docs.secure.accounts. The
@@ -168,8 +194,28 @@ func main() {
 		err = cmdDB(args)
 	case "logs":
 		err = cmdLogs(args)
+	case "console":
+		err = runToolCommand("console", args)
 	case "ops":
 		fmt.Println(opsUsage)
+	case "call":
+		err = cmdCall(args)
+	case "secret":
+		err = cmdSecret(args)
+	case "password":
+		err = cmdPassword(args)
+	case "security":
+		err = cmdSecurity(args)
+	case "services":
+		err = cmdServices(args)
+	case "sbom":
+		err = cmdSBOM(args)
+	case "licenses":
+		err = cmdLicenses(args)
+	case "bench":
+		err = cmdBench(args)
+	case "completion":
+		err = cmdCompletion(args)
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 	default:

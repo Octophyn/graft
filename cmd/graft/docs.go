@@ -1,11 +1,6 @@
 package main
 
 import (
-	"bufio"
-	"crypto/pbkdf2"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -127,28 +122,15 @@ func docsAccount(args []string) error {
 	if len(args) != 1 || strings.HasPrefix(args[0], "-") || strings.ContainsAny(args[0], ": \t") {
 		return fmt.Errorf("usage: graft docs account <username>   (the password is read from standard input; the username may not contain ':' or spaces)")
 	}
-	if st, err := os.Stdin.Stat(); err == nil && st.Mode()&os.ModeCharDevice != 0 {
-		fmt.Fprintf(os.Stderr, "Password for %s (typed text is shown; pipe it in to avoid that): ", args[0])
-	}
-	pw, err := bufio.NewReader(os.Stdin).ReadString('\n')
-	if err != nil && pw == "" {
-		return fmt.Errorf("no password on standard input")
-	}
-	pw = strings.TrimRight(pw, "\r\n")
-	if len(pw) < 8 {
-		return fmt.Errorf("the password must be at least 8 characters")
-	}
-	salt := make([]byte, 16)
-	if _, err := rand.Read(salt); err != nil {
-		return err
-	}
-	const iterations = 600_000
-	key, err := pbkdf2.Key(sha256.New, pw, salt, iterations, 32)
+	pw, err := readPassword("Password for " + args[0])
 	if err != nil {
 		return err
 	}
-	enc := base64.RawStdEncoding
-	fmt.Printf("%s:$pbkdf2-sha256$i=%d$%s$%s\n", args[0], iterations, enc.EncodeToString(salt), enc.EncodeToString(key))
+	hash, err := hashPassword(pw)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%s:%s\n", args[0], hash)
 	fmt.Fprintln(os.Stderr, "Add it to server.docs.secure.accounts in your configuration.")
 	return nil
 }

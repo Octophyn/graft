@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Octophyn/graft/db"
 	"github.com/Octophyn/graft/messaging"
 	"github.com/Octophyn/graft/messaging/messagingtest"
 	gnats "github.com/Octophyn/graft/messaging/nats"
@@ -74,4 +75,31 @@ func TestDLQToolOnNATS(t *testing.T) {
 	}
 	defer b.Close(context.Background())
 	dlqListAndReplay(t, b)
+}
+
+// db query (graft db query, graft console) on the real drivers: their value
+// types ([]byte from MySQL, time.Time, NULL) print, and a write needs --yes.
+func TestDBQueryToolOnRealDatabases(t *testing.T) {
+	forEachEngine(t, func(t *testing.T, e engine, dsn string) {
+		d := e.open(t, dsn, db.MigrationSet{})
+		tbl := e.table(t, d, "CREATE TABLE {t} (id "+e.serial+", name "+e.text+", at "+e.ts+")")
+		run := func(args ...string) (string, error) {
+			var out bytes.Buffer
+			_, err := d.RunTool(context.Background(), "db", append([]string{"query"}, args...), &out)
+			return out.String(), err
+		}
+		if _, err := run("INSERT INTO " + tbl + " (name, at) VALUES ('a', CURRENT_TIMESTAMP)"); err == nil {
+			t.Fatal("a write without --yes ran")
+		}
+		if out, err := run("INSERT INTO "+tbl+" (name, at) VALUES ('alpha', CURRENT_TIMESTAMP), (NULL, CURRENT_TIMESTAMP)", "--yes"); err != nil || !strings.Contains(out, "2 row(s) affected") {
+			t.Fatalf("insert: %v %s", err, out)
+		}
+		out, err := run("SELECT name, at FROM " + tbl + " ORDER BY id")
+		if err != nil || !strings.Contains(out, "alpha") || !strings.Contains(out, "NULL") || !strings.Contains(out, "(2 row(s))") || !strings.Contains(out, "T") {
+			t.Fatalf("select: %v\n%s", err, out)
+		}
+		if out, err := run("SELECT name FROM "+tbl+" WHERE name IS NOT NULL", "--json"); err != nil || !strings.Contains(out, `"name": "alpha"`) {
+			t.Fatalf("json (MySQL returns text as bytes): %v\n%s", err, out)
+		}
+	})
 }

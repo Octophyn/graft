@@ -156,6 +156,7 @@ func checks(rep graft.Report, desc map[string]any, now time.Time) []finding {
 		}
 	}
 	backendChecks(rep, add)
+	secretFileChecks(rep, add)
 	productionChecks(rep, add)
 	if desc == nil {
 		sortFindings(out)
