@@ -72,6 +72,10 @@ ORDER=(
   outbox
   resilience/shed
   rpc
+  secrets/aws
+  secrets/azure
+  secrets/gcp
+  secrets/vault
   security
   security/authserver
   security/oauth2

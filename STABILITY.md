@@ -15,7 +15,8 @@ Graft is a set of Go modules versioned independently. The **v1 promise** covers:
 | `graft/security` | `security` (JWT/OIDC, API keys, authorization, CORS, rate limits) |
 | `graft/test` | `test` (the in-process test harness) |
 
-Everything else (`cache`, `jobs`, `messaging` and its drivers, `outbox`, `otel`, `httpclient`, `resilience`, `rpc`, `tenancy`, and the modules nested under `security`: `security/authserver`, `security/oauth2`, `security/passwordx`, `security/webauthn`) is **pre-1.0**: it is used and tested, but its API may change in a minor release, and each change is noted in the changelog.
+Everything else (`cache`, `jobs`, `messaging` and its drivers, `outbox`, `otel`, `httpclient`, `resilience`, `rpc`, `tenancy`, the secret managers (`secrets/aws`, `secrets/gcp`,
+`secrets/azure`, `secrets/vault`), and the modules nested under `security`: `security/authserver`, `security/oauth2`, `security/passwordx`, `security/webauthn`) is **pre-1.0**: it is used and tested, but its API may change in a minor release, and each change is noted in the changelog.
 
 The exact exported API of the v1 modules is recorded in [`api/`](api/README.md) and checked by CI (`make api-check`); a change that removes or alters anything listed there cannot be merged without being a deliberate, reviewed update of those files.
 
@@ -28,7 +29,7 @@ The exact exported API of the v1 modules is recorded in [`api/`](api/README.md) 
 - **Configuration.** Documented keys keep their meaning and defaults; new keys have defaults that preserve old behaviour. A key is renamed or removed only after a deprecation.
 - **Operations.** Log attribute names (`request_id`, `trace_id`, `tenant`...), metric names and health endpoint paths follow the same rule.
 - **Deprecation.** A deprecated API (`// Deprecated:` in its doc comment) stays for at least two minor releases and is removed no earlier than the next major version.
-- **Go versions.** The two most recent Go releases are supported. Before `v1.0.0` the requirement is the `go` line of the modules' `go.mod` (today Go 1.27.4 or later), which may follow the latest release.
+- **Go versions.** The minimum is the `go` line of the modules' `go.mod`: Go 1.27.0. CI tests every change on that minimum and on the latest stable release. The minimum is raised only in a minor release, and the change is noted in the changelog. Build with the latest patch release of your Go version: patch releases fix vulnerabilities in the standard library.
 
 ## What is not promised
 

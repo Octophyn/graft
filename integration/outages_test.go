@@ -48,7 +48,14 @@ func outage(t *testing.T, container string) (restart func()) {
 	return restart
 }
 
-var containers = map[string]string{"postgres": "graft-it-postgres", "mysql": "graft-it-mysql"}
+// container is the name of an engine's container: scripts/services.sh's by
+// default, another when scripts/db-versions.sh runs the tests on other versions.
+func container(engine string) string {
+	if v := os.Getenv("GRAFT_IT_" + map[string]string{"postgres": "PG", "mysql": "MYSQL"}[engine] + "_CONTAINER"); v != "" {
+		return v
+	}
+	return "graft-it-" + engine
+}
 
 // TestDatabaseRestartUnderLoad kills the database under 8 concurrent clients
 // and a transaction in flight. The transaction must fail without committing
@@ -106,7 +113,7 @@ func TestDatabaseRestartUnderLoad(t *testing.T) {
 			t.Fatal("the load did not start")
 		}
 
-		restart := outage(t, containers[e.name])
+		restart := outage(t, container(e.name))
 		close(release)
 		if err := <-txErr; err == nil {
 			t.Fatal("a transaction whose server died must fail")

@@ -72,6 +72,8 @@ type shared struct {
 
 	hooks    map[int]func() // OnReload subscribers
 	nextHook int
+
+	secrets *secretStore // secret sources and fetched values (see SetSecretSource)
 }
 
 // dynamic is the reload side of a Dynamic: prepare binds and validates the
@@ -96,6 +98,7 @@ func Load(o Options) (*Config, error) {
 		o.LookupEnv = os.LookupEnv
 	}
 	c := &Config{profile: o.Profile, entries: map[string]Entry{}, shared: &shared{}}
+	resolveSecret := func(full string) (string, error) { return c.secrets().resolve(full) }
 
 	// The files are held in one atomically swapped snapshot, so Reload changes
 	// every file-backed layer at once and readers never see a half-reloaded state.
@@ -146,16 +149,23 @@ func Load(o Options) (*Config, error) {
 		v, ok := snap.Load().dotenv[name]
 		return v, ok
 	}
-	// expanded resolves placeholders in string values; an unresolvable one
-	// makes the key absent from this layer so lookup falls through.
+	// expanded resolves placeholders in string values; an unresolvable env
+	// placeholder makes the key absent from this layer so lookup falls through,
+	// a secret that cannot be fetched is an error (see lookup).
 	expanded := func(v any, ok bool) (any, bool) {
 		if !ok {
 			return nil, false
 		}
 		if s, isStr := v.(string); isStr {
-			r, resolved := expand(s, placeholderEnv)
+			r, resolved, refs, err := expand(s, placeholderEnv, resolveSecret)
+			if err != nil {
+				return secretFailure{err}, true
+			}
 			if !resolved {
 				return nil, false
+			}
+			if len(refs) > 0 {
+				return fromSecret{r, strings.Join(refs, ", ")}, true
 			}
 			return r, true
 		}
@@ -220,7 +230,13 @@ func (c *Config) Overlay(over, base string) *Config {
 		if key != base && !strings.HasPrefix(key, base+".") {
 			return nil, false
 		}
-		v, _, ok := c.Lookup(over + strings.TrimPrefix(key, base))
+		v, src, ok, secret, err := c.lookup(over + strings.TrimPrefix(key, base))
+		switch {
+		case err != nil:
+			return secretFailure{err}, true
+		case ok && secret:
+			return fromSecret{fmt.Sprint(v), src}, true
+		}
 		return v, ok
 	}}
 	return &Config{profile: c.profile, layers: append([]layer{top}, c.layers...), entries: map[string]Entry{}, shared: c.shared}
@@ -229,15 +245,42 @@ func (c *Config) Overlay(over, base string) *Config {
 // Profile returns the active profile.
 func (c *Config) Profile() string { return c.profile }
 
-// Lookup returns the winning raw value and its source for a dotted key.
+// Lookup returns the winning raw value and its source for a dotted key. A
+// value whose secret could not be fetched is reported as not found here; Bind
+// returns the error.
 func (c *Config) Lookup(key string) (value any, source string, ok bool) {
+	v, src, found, _, err := c.lookup(key)
+	if err != nil {
+		return nil, src, false
+	}
+	return v, src, found
+}
+
+// fromSecret is a file value that referenced secrets: the resolved value and
+// the references, for the source shown in Explain.
+type fromSecret struct{ value, refs string }
+
+// secretFailure is a file value whose secret could not be fetched.
+type secretFailure struct{ err error }
+
+// lookup is Lookup with secrets: secret reports a value read from a secret
+// (always masked), err a secret that could not be fetched.
+func (c *Config) lookup(key string) (value any, source string, ok, secret bool, err error) {
 	key = strings.ToLower(key)
 	for _, l := range c.layers {
-		if v, found := l.get(key); found {
-			return v, l.name, true
+		v, found := l.get(key)
+		if !found {
+			continue
 		}
+		switch t := v.(type) {
+		case secretFailure:
+			return nil, l.name, false, true, fmt.Errorf("%s (from %s): %w", key, l.name, t.err)
+		case fromSecret:
+			return t.value, l.name + " (" + t.refs + ")", true, true, nil
+		}
+		return v, l.name, true, false, nil
 	}
-	return nil, "", false
+	return nil, "", false, false, nil
 }
 
 // Explain lists every key bound so far with its final value and source.

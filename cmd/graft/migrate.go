@@ -27,6 +27,7 @@ Usage:
 
   graft migrate up [--to V] [--dry-run]
   graft migrate down [N | --to V] [--dry-run] [--yes]
+  graft migrate redo [--yes]                 roll back the newest migration and apply it again
   graft migrate status [--json]
   graft migrate check [--strict] [--json]
   graft migrate resolve <V> --applied | --rolled-back [--yes]
@@ -54,7 +55,7 @@ func cmdMigrate(args []string) error {
 		return migrateNew(args[1:])
 	case "lint":
 		return migrateLint(args[1:])
-	case "up", "down", "status", "check", "resolve", "accept-schema":
+	case "up", "down", "redo", "status", "check", "resolve", "accept-schema":
 		return migrateRun(args)
 	}
 	return fmt.Errorf("unknown migrate command %q\n\n%s", args[0], migrateUsage)

@@ -51,13 +51,17 @@ func main() {
 - **One response envelope.** Successes and errors share one JSON shape, and
   errors carry stable codes (`errs.NotFound("ORDER_NOT_FOUND", ...)`).
 - **Generated code instead of reflection.** `graft generate` writes typed
-  request binders and DI wiring. A reflective fallback behaves identically, and
-  CI checks that the two agree.
+  request binders, JSON response encoders and DI wiring. A reflective fallback
+  behaves identically (the encoders write the same bytes as `encoding/json`),
+  and CI checks that the two agree.
 - **Constructor injection by type**, with start/stop in dependency order and
   graceful shutdown. A component opts in by implementing `Start`, `Stop` or `Run`.
 - **Layered configuration** (YAML, profiles, environment, flags), bound to
   structs with defaults and validation, reloadable live, with the source of each
-  value shown by the actuator.
+  value shown by the actuator. Secrets come from a secret manager or a mounted
+  file by reference (`${awssm://prod/db#password}`, `${file:///run/secrets/jwt}`),
+  are never shown, and rotate without a restart (the database's new
+  connections, the JWT secret and the actuator token follow).
 - **Production defaults.** No profile means `prod`. Endpoints require
   authentication unless opened. A request that cannot get a database connection
   fails fast with a retryable 503, instead of hanging.
@@ -80,19 +84,20 @@ Every import path starts with `github.com/Octophyn/graft`.
 | `jobs` | Durable background jobs, batches and a distributed scheduler on Postgres, MySQL 8.0.1+ or SQLite | pre-1.0 |
 | `messaging` (+ `kafka`, `nats`) | Publish and consume on Kafka or NATS JetStream with retries and dead-lettering | pre-1.0 |
 | `outbox` | Publish events atomically with database writes; inbox for exactly-once effects | pre-1.0 |
-| `otel` | OpenTelemetry traces and metrics over OTLP | pre-1.0 |
+| `otel` | OpenTelemetry traces, metrics and logs over OTLP | pre-1.0 |
 | `httpclient`, `resilience` (+ `resilience/shed`) | Outbound HTTP with retries, circuit breakers, bulkheads, rate limiters, adaptive load shedding | pre-1.0 |
 | `rpc` | gRPC server with health, reflection and the same security | pre-1.0 |
 | `tenancy` | Tenant resolution, per-tenant settings and a database per tenant | pre-1.0 |
+| `secrets/aws`, `secrets/gcp`, `secrets/azure`, `secrets/vault` | Configuration values from AWS Secrets Manager, GCP Secret Manager, Azure Key Vault and HashiCorp Vault (`${awssm://...}`), refreshed and rotated while the application runs; `${file://...}` is built in | pre-1.0 |
 | `security/oauth2`, `security/webauthn`, `security/authserver`, `security/passwordx` | OAuth2/OIDC login (code + PKCE) and client, passkeys, a minimal authorization server, bcrypt and Argon2id | pre-1.0 |
 
 ## Quick start
 
-Requires Go 1.27.4 or later.
+Requires Go 1.27.0 or later; use the latest 1.27.x (or newer) release, which carries the standard library's security fixes.
 
 ```bash
 go install github.com/Octophyn/graft/cmd/graft@latest
-graft new shop
+graft new shop                # or --template grpc | worker | full (graft new --list)
 cd shop
 GRAFT_PROFILE=dev go run .                 # http://localhost:8080
 ```
@@ -141,7 +146,7 @@ cannot express is added in code on top of it.
 
 | Backend | From configuration | In code |
 |---|---|---|
-| Postgres, MySQL 8.0+, SQLite | driver and DSN (TLS through the DSN), pool sizes, timeouts, migrations, several named datasources | `db.WithConnector`: your own `driver.Connector`, for cloud IAM sign-in (AWS RDS, Cloud SQL, Azure), rotating passwords, a private CA for MySQL, a custom dialer (Experimental) |
+| Postgres, MySQL 8.0+, SQLite | driver and DSN (TLS through the DSN), pool sizes, timeouts, migrations, several named datasources | `db.WithConnector`: your own `driver.Connector`, for cloud IAM sign-in (AWS RDS, Cloud SQL, Azure), rotating passwords, a private CA for MySQL, a custom dialer |
 | Kafka | TLS and mutual TLS; SASL PLAIN, SCRAM-SHA-256/512, OAUTHBEARER (client-credentials tokens, renewed), AWS MSK IAM | `kafka.DriverWith` or `kafka.OptionsFromSection`: any franz-go option or SASL mechanism (Kerberos, the AWS SDK's credentials) |
 | NATS JetStream | TLS and mutual TLS; user and password, token, `.creds` file, NKey seed | `nats.DriverWith` or `nats.OptionsFromSection`: any nats.go option |
 | Redis | single server, Cluster, Sentinel; ACL user and password; TLS and mutual TLS | `redis.DriverWith`: a credentials provider, a dialer, or a client you built |
@@ -198,11 +203,24 @@ make fuzz          # fuzz the parsers of untrusted input
 make vuln          # govulncheck over every module
 ```
 
+For an application, the `graft` CLI is the toolkit: `graft check` is its CI
+gate (format, vet, lint, generated code, race tests, vulnerabilities,
+production-readiness checks), `graft build` the release build (and
+`--image` the container), `graft test`, `graft run`, `graft routes`,
+`graft config validate|show|explain`, `graft health`, `graft migrate ...` and
+`graft version`; `graft security check`, `graft sbom` and `graft licenses
+check` cover security and the supply chain, `graft services up` starts the
+development databases and brokers, `graft bench` keeps benchmark baselines.
+In operation, `graft jobs`, `graft outbox`, `graft messaging
+dlq`, `graft cache`, `graft tenants`, `graft db` and `graft tool <name>` (your
+application's own commands) inspect and repair a running system through the
+application's binary, one at a time or at the `graft console` prompt; `graft help` and `graft ops` list them all.
+
 `make integration` starts Postgres, MySQL, Redis (single, Cluster, Sentinel),
-Kafka and NATS (single nodes and 3-node clusters), an OpenTelemetry collector
-and Keycloak, and tests every module against them: TLS and every
+Kafka and NATS (single nodes and 3-node clusters), an OpenTelemetry collector,
+Keycloak and Toxiproxy, and tests every module against them: TLS and every
 authentication mode, databases and brokers killed under load, a cluster losing
-a node, tenant isolation, dead-lettering and de-duplication under redelivery,
+a node, chaos (stalled, slow and reset connections through Toxiproxy), tenant isolation, dead-lettering and de-duplication under redelivery,
 and an OAuth2 login through Keycloak. It needs podman and a few GB of memory,
 and takes about ten minutes.
 

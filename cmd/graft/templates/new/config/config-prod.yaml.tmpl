@@ -1,3 +1,27 @@
-# Loaded when GRAFT_PROFILE=prod. In prod, JSON logs are used and Graft Docs is off.
+# Loaded when GRAFT_PROFILE=prod (the default when no profile is set). JSON
+# logs; Graft Docs and the dev tools are off; management endpoints closed.
 server:
   shutdown_delay: 5s   # let load balancers see "not ready" before closing
+{{- if .DB}}
+
+database:
+  driver: pgx
+  # The connection string comes from the environment, never from this file:
+  #   {{.EnvPrefix}}_DATABASE_DSN=postgres://user:password@host:5432/{{.Name}}?sslmode=verify-full
+  dsn: ${ {{- .EnvPrefix}}_DATABASE_DSN}
+  max_open_conns: 25
+  migrate: check   # run migrations as a deploy step (graft migrate up); replicas refuse to start on a schema they do not expect
+{{- end}}
+{{- if .Worker}}
+
+# messaging: the in-memory broker suits one instance. For several, use Kafka
+# or NATS, and register the driver in main.go (messaging.Module(kafka.Driver())):
+#   messaging:
+#     driver: kafka
+#     kafka:
+#       brokers: [kafka-1:9092]
+#       tls: true
+#       sasl_mechanism: SCRAM-SHA-512
+#       sasl_username: {{.Name}}
+#       sasl_password: ${ {{- .EnvPrefix}}_KAFKA_PASSWORD}
+{{- end}}

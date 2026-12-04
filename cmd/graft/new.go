@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"embed"
 	"fmt"
+	"go/format"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -19,8 +20,75 @@ var newTemplates embed.FS
 
 var projectName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 
+// The third-party modules a new project imports directly, at the versions Graft is
+// tested with (a test keeps them equal to e2e/go.mod). Pinned, go mod tidy
+// has nothing to look up, and a new project does not start on whatever
+// release is newest that day.
+const (
+	pgxVersion      = "v5.13.0"
+	sqliteVersion   = "v1.64.0"
+	protobufVersion = "v1.36.12" // the gRPC template's well-known types
+)
+
 type projectData struct {
 	Name, Module, GoVersion, GoMinor, GraftVersion, Replace, EnvPrefix string
+	PgxVersion, SQLiteVersion, ProtobufVersion                         string
+
+	// Template is the template's name; the flags below are what it includes.
+	Template string
+	Hello    bool // internal/hello: a public endpoint
+	Notes    bool // internal/notes: a repository, CRUD endpoints, writes behind an API key
+	DB       bool // db.Module with SQLite in development and Postgres in production, migrations/
+	GRPC     bool // internal/greeter: a typed gRPC service
+	Worker   bool // internal/worker: a durable job on a schedule, an exactly-once consumer
+
+	// ReplaceModules are the module directories ("" for the root) that
+	// --replace points at the checkout.
+	ReplaceModules []string
+}
+
+// projectTemplates are the starting points graft new offers.
+var projectTemplates = []struct {
+	name, summary string
+	set           func(*projectData)
+}{
+	{"rest", "HTTP API: a public endpoint and notes in a database (SQLite in development, Postgres in production), writes behind an API key",
+		func(d *projectData) { d.Hello, d.Notes, d.DB = true, true, true }},
+	{"grpc", "gRPC service: a typed service with health and reflection, no database",
+		func(d *projectData) { d.GRPC = true }},
+	{"worker", "Background worker: a durable job on a schedule and an exactly-once message consumer; health endpoints only",
+		func(d *projectData) { d.DB, d.Worker = true, true }},
+	{"full", "All of the above in one service",
+		func(d *projectData) { d.Hello, d.Notes, d.DB, d.GRPC, d.Worker = true, true, true, true, true }},
+}
+
+// publishedModules are the directories of Graft's published modules, for --replace.
+var publishedModules = []string{"", "actuator", "cache", "cache/redis", "db", "httpclient", "jobs", "messaging",
+	"messaging/kafka", "messaging/nats", "otel", "outbox", "resilience", "resilience/shed", "rpc", "secrets/aws",
+	"secrets/azure", "secrets/gcp", "secrets/vault", "security", "security/authserver", "security/oauth2", "security/passwordx", "security/webauthn", "tenancy", "test", "web"}
+
+// wants reports whether the template file rel belongs in the project.
+func (d projectData) wants(rel string) bool {
+	switch {
+	case strings.HasPrefix(rel, "internal/hello/"):
+		return d.Hello
+	case strings.HasPrefix(rel, "internal/notes/"):
+		return d.Notes
+	case strings.HasPrefix(rel, "internal/greeter/"):
+		return d.GRPC
+	case strings.HasPrefix(rel, "internal/worker/"):
+		return d.Worker
+	case strings.HasPrefix(rel, "migrations/"):
+		return d.DB
+	}
+	return true
+}
+
+func printTemplates() {
+	fmt.Println("templates (graft new <name> --template <name>):")
+	for _, t := range projectTemplates {
+		fmt.Printf("  %-7s %s\n", t.name, t.summary)
+	}
 }
 
 // outputName maps an embedded template path to the generated file path.
@@ -29,12 +97,16 @@ var outputName = map[string]string{
 }
 
 func cmdNew(args []string) error {
-	pos, flags, err := parseArgs(args, "module", "replace")
+	if len(args) == 1 && args[0] == "--list" {
+		printTemplates()
+		return nil
+	}
+	pos, flags, err := parseArgs(args, "module", "replace", "template")
 	if err != nil {
 		return err
 	}
 	if len(pos) != 1 {
-		return fmt.Errorf("usage: graft new <name> [--module path] [--replace path-to-graft]")
+		return fmt.Errorf("usage: graft new <name> [--template rest|grpc|worker|full] [--module path] [--replace path-to-graft]; graft new --list")
 	}
 	name := pos[0]
 	if !projectName.MatchString(name) {
@@ -48,9 +120,25 @@ func cmdNew(args []string) error {
 	d := projectData{
 		Name: name, Module: name, GoVersion: goVer, GoMinor: majorMinor(goVer),
 		GraftVersion: "v0.0.2", EnvPrefix: strings.ToUpper(strings.ReplaceAll(name, "-", "_")),
+		PgxVersion: pgxVersion, SQLiteVersion: sqliteVersion, ProtobufVersion: protobufVersion,
 	}
 	if m := flags["module"]; m != "" {
 		d.Module = m
+	}
+	d.Template = flags["template"]
+	if d.Template == "" {
+		d.Template = "rest"
+	}
+	found := false
+	for _, t := range projectTemplates {
+		if t.name == d.Template {
+			t.set(&d)
+			found = true
+		}
+	}
+	if !found {
+		printTemplates()
+		return fmt.Errorf("unknown template %q", d.Template)
 	}
 	if r := flags["replace"]; r != "" {
 		abs, err := filepath.Abs(r)
@@ -60,7 +148,7 @@ func cmdNew(args []string) error {
 		if _, err := os.Stat(filepath.Join(abs, "go.mod")); err != nil {
 			return fmt.Errorf("--replace %s does not look like a Graft checkout (no go.mod)", r)
 		}
-		d.Replace, d.GraftVersion = filepath.ToSlash(abs), "v0.0.0"
+		d.Replace, d.GraftVersion, d.ReplaceModules = filepath.ToSlash(abs), "v0.0.0", publishedModules
 	}
 	if err := render(dir, d); err != nil {
 		return err
@@ -78,7 +166,7 @@ func cmdNew(args []string) error {
 		}
 	}
 	if abs, err := filepath.Abs(dir); err == nil {
-		if err := cmdGenerate([]string{abs + "/..."}); err != nil { // generated binders + docs from comments
+		if err := cmdGenerate([]string{abs + "/...", "--no-docs"}); err != nil { // generated binders + docs from comments
 			fmt.Println("warning: graft generate failed:", err)
 		}
 	}
@@ -100,6 +188,9 @@ func render(dir string, d projectData) error {
 			return err
 		}
 		rel := strings.TrimPrefix(path, "templates/new/")
+		if !d.wants(rel) {
+			return nil
+		}
 		src, err := newTemplates.ReadFile(path)
 		if err != nil {
 			return err
@@ -116,10 +207,16 @@ func render(dir string, d projectData) error {
 		if o, ok := outputName[rel]; ok {
 			out = o
 		}
+		body := buf.Bytes()
+		if strings.HasSuffix(out, ".go") { // conditional imports and blocks come out formatted
+			if body, err = format.Source(body); err != nil {
+				return fmt.Errorf("%s: %w", rel, err)
+			}
+		}
 		target := filepath.Join(dir, filepath.FromSlash(out))
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return err
 		}
-		return os.WriteFile(target, buf.Bytes(), 0o644)
+		return os.WriteFile(target, body, 0o644)
 	})
 }

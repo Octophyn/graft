@@ -106,21 +106,30 @@ func (c *Config) notAValue(key string) error {
 	if key == "" {
 		return nil
 	}
-	raw, source, found := c.Lookup(key)
+	raw, source, found, secret, err := c.lookup(key)
+	if err != nil {
+		return err
+	}
 	if !found || raw == nil {
 		return nil
+	}
+	if secret {
+		raw = "(not shown: secret)"
 	}
 	return fmt.Errorf("%s: is a section (set its keys, %s.<name>), but %s gives it the value %v", key, key, source, raw)
 }
 
 func (c *Config) bindLeaf(fv reflect.Value, f reflect.StructField, key string) error {
-	raw, source, found := c.Lookup(key)
+	raw, source, found, fromSecret, err := c.lookup(key)
+	if err != nil {
+		return err
+	}
 	if !found {
 		if def, ok := f.Tag.Lookup("default"); ok {
 			raw, source, found = def, "default", true
 		}
 	}
-	secret := f.Tag.Get("secret") == "true"
+	secret := f.Tag.Get("secret") == "true" || fromSecret
 	if found {
 		if err := setValue(fv, raw); err != nil {
 			if secret { // the message would quote the value, and the error goes to the logs

@@ -49,7 +49,8 @@ func Module() graft.Module {
 	return graft.NewModule("hello",
 		graft.Provide(NewGreeter, NewHandlers),
 		web.Routes("/api/v1", func(api *web.Router, h *Handlers) {
-			web.Get(api, "/hello/{name}", web.Handle(h.Greet, web.Name("greet"), web.Summary("Greet someone")))
+			web.Get(api, "/hello/{name}", web.Handle(h.Greet, web.Name("greet"), web.Summary("Greet someone"),
+				web.Public())) // open to everyone, even when a security module denies by default
 		}, web.GroupName("hello"), web.GroupTags("hello")),
 	)
 }

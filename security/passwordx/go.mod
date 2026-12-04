@@ -1,6 +1,6 @@
 module github.com/Octophyn/graft/security/passwordx
 
-go 1.27.4
+go 1.27.0
 
 require (
 	github.com/Octophyn/graft/security v0.0.2

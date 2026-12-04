@@ -33,13 +33,9 @@ import (
 //	            return err
 //	        })), nil
 //	}))
-//
-// Experimental: new; it may change in a minor release until it has been used for a while.
 type ConnectorFunc func(in ConnectInput) (driver.Connector, error)
 
 // ConnectInput is what a ConnectorFunc receives.
-//
-// Experimental: new; it may change in a minor release until it has been used for a while.
 type ConnectInput struct {
 	// Datasource is "default" for the database section, a name declared with
 	// WithDatasource, or the TenantDBs' datasource for a tenant database.
@@ -56,8 +52,6 @@ type ConnectInput struct {
 // those declared with WithDatasource) through connectors from f, instead of
 // sql.Open(driver, dsn). in.Datasource tells them apart; a datasource with
 // DatasourceConnector uses its own.
-//
-// Experimental: new; it may change in a minor release until it has been used for a while.
 func WithConnector(f ConnectorFunc) ModuleOption {
 	if f == nil {
 		panic("db: WithConnector needs a function")
@@ -67,8 +61,6 @@ func WithConnector(f ConnectorFunc) ModuleOption {
 
 // DatasourceConnector opens one datasource through connectors from f; it wins
 // over WithConnector.
-//
-// Experimental: new; it may change in a minor release until it has been used for a while.
 func DatasourceConnector(f ConnectorFunc) DatasourceOption {
 	if f == nil {
 		panic("db: DatasourceConnector needs a function")
@@ -78,8 +70,6 @@ func DatasourceConnector(f ConnectorFunc) DatasourceOption {
 
 // TenantConnector opens each tenant's database through connectors from f;
 // in.Tenant is the tenant id.
-//
-// Experimental: new; it may change in a minor release until it has been used for a while.
 func TenantConnector(f ConnectorFunc) TenantDBsOption {
 	if f == nil {
 		panic("db: TenantConnector needs a function")

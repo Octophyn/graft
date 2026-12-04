@@ -48,6 +48,12 @@ type Options struct {
 	Replicas int
 	// Memory stores streams in memory instead of on disk (tests).
 	Memory bool
+	// PingInterval (default 20s) and MaxPingsOut (default 3): after
+	// MaxPingsOut unanswered pings the connection is dropped and re-dialled,
+	// so a server that stops answering is noticed within about a minute
+	// (nats.go's own defaults take several minutes).
+	PingInterval time.Duration
+	MaxPingsOut  int
 	// Connect adds nats.go connection options (credentials, TLS, name...).
 	Connect []natsgo.Option
 }
@@ -81,7 +87,14 @@ func New(o Options) (*Broker, error) {
 	if o.Replicas <= 0 {
 		o.Replicas = 1
 	}
-	nc, err := natsgo.Connect(o.URL, append([]natsgo.Option{natsgo.Name("graft"), natsgo.MaxReconnects(-1)}, o.Connect...)...)
+	if o.PingInterval <= 0 {
+		o.PingInterval = 20 * time.Second
+	}
+	if o.MaxPingsOut <= 0 {
+		o.MaxPingsOut = 3
+	}
+	nc, err := natsgo.Connect(o.URL, append([]natsgo.Option{natsgo.Name("graft"), natsgo.MaxReconnects(-1),
+		natsgo.PingInterval(o.PingInterval), natsgo.MaxPingsOutstanding(o.MaxPingsOut)}, o.Connect...)...)
 	if err != nil {
 		return nil, fmt.Errorf("nats: connecting to %s: %w", o.URL, err)
 	}

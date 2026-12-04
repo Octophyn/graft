@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	"go.opentelemetry.io/otel/exporters/stdout/stdouttrace"
 	"go.opentelemetry.io/otel/propagation"
+	sdklog "go.opentelemetry.io/otel/sdk/log"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -30,6 +31,7 @@ type Option func(*options)
 type options struct {
 	processors     []sdktrace.SpanProcessor
 	metricExporter sdkmetric.Exporter
+	logExporter    sdklog.Exporter
 }
 
 // WithMetricExporter replaces the configured metrics exporter (tests, custom backends).
@@ -55,6 +57,9 @@ func Module(opts ...Option) graft.Module {
 			},
 			func(cfg Config, info graft.Info, app *graft.App, log *slog.Logger) (*MetricsPusher, error) {
 				return NewMetricsPusher(cfg, info, app, log, opts...)
+			},
+			func(cfg Config, info graft.Info, app *graft.App) (*LogExporter, error) {
+				return NewLogExporter(cfg, info, app, opts...)
 			},
 		),
 	)

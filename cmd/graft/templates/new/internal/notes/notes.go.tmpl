@@ -1,0 +1,116 @@
+// Package notes is a sample feature module backed by the database: a
+// repository, typed endpoints, a typed 404, and writes that need an API key.
+package notes
+
+import (
+	"context"
+	"math/rand/v2"
+	"time"
+
+	"github.com/Octophyn/graft"
+	"github.com/Octophyn/graft/db"
+	"github.com/Octophyn/graft/errs"
+	"github.com/Octophyn/graft/web"
+)
+
+// ErrNotFound is the typed failure GET and DELETE declare: clients see a 404
+// with the stable code NOTE_NOT_FOUND.
+var ErrNotFound = errs.NotFound("NOTE_NOT_FOUND", "note not found")
+
+// Note maps to the notes table (ID, Title, CreatedAt -> id, title, created_at).
+type Note struct {
+	ID        int64     `json:"id"`
+	Title     string    `json:"title"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func (n *Note) Fields() []web.Decl {
+	return []web.Decl{web.Field(&n.Title).Doc("Short title").Example("Buy milk")}
+}
+
+// NewNote is the body of POST /notes.
+type NewNote struct {
+	Title string `json:"title"`
+}
+
+func (b *NewNote) Fields() []web.Decl {
+	return []web.Decl{web.Field(&b.Title).Required().MinLen(1).MaxLen(200).Example("Buy milk")}
+}
+
+type CreateReq struct{ Body web.Body[NewNote] }
+
+type IDReq struct{ ID web.Path[int64] }
+
+func (r *IDReq) Fields() []web.Decl { return []web.Decl{web.PathParam(&r.ID).Min(1)} }
+
+type ListReq struct {
+	Limit  web.Query[int]
+	Offset web.Query[int]
+}
+
+func (r *ListReq) Fields() []web.Decl {
+	return []web.Decl{web.QueryParam(&r.Limit).Default(20).Range(1, 100), web.QueryParam(&r.Offset).Default(0).Min(0)}
+}
+
+// Service holds the business logic; handlers only translate.
+type Service struct {
+	notes *db.Repository[Note, int64]
+}
+
+func NewService(d *db.DB) (*Service, error) {
+	r, err := db.NewRepository[Note, int64](d, "notes")
+	return &Service{notes: r}, err
+}
+
+// Create stores a note. The id is chosen here, not by the database, so the
+// same migration runs on SQLite, Postgres and MySQL; below 2^53 it stays exact
+// in JavaScript clients.
+func (s *Service) Create(ctx context.Context, title string) (Note, error) {
+	n := Note{ID: rand.Int64N(1<<53-1) + 1, Title: title, CreatedAt: time.Now().UTC()}
+	return n, s.notes.Insert(ctx, &n)
+}
+
+func (s *Service) Get(ctx context.Context, id int64) (Note, error) {
+	n, err := s.notes.FindByID(ctx, id)
+	if db.IsNotFound(err) {
+		return Note{}, ErrNotFound
+	}
+	return n, err
+}
+
+func (s *Service) List(ctx context.Context, limit, offset int) ([]Note, error) {
+	return s.notes.Find(ctx, db.Page{Limit: limit, Offset: offset})
+}
+
+func (s *Service) Delete(ctx context.Context, id int64) error {
+	if err := s.notes.Delete(ctx, id); db.IsNotFound(err) {
+		return ErrNotFound
+	} else {
+		return err
+	}
+}
+
+func Module() graft.Module {
+	return graft.NewModule("notes",
+		graft.Provide(NewService),
+		web.Routes("/api/v1", func(api *web.Router, s *Service) {
+			write := web.Scopes("notes:write") // the API key's role (see apiKeys in main.go)
+			web.Post(api, "/notes", web.Endpoint[CreateReq, Note]{
+				Name: "notes.create", Summary: "Create a note", Status: 201, Auth: write,
+				Run: func(ctx context.Context, in CreateReq) (Note, error) { return s.Create(ctx, in.Body.Value.Title) },
+			})
+			web.Get(api, "/notes/{id}", web.Endpoint[IDReq, Note]{
+				Name: "notes.get", Summary: "Get a note", Public: true, Fails: []*errs.Error{ErrNotFound},
+				Run: func(ctx context.Context, in IDReq) (Note, error) { return s.Get(ctx, in.ID.Value) },
+			})
+			web.Get(api, "/notes", web.Endpoint[ListReq, []Note]{
+				Name: "notes.list", Summary: "List notes", Public: true,
+				Run: func(ctx context.Context, in ListReq) ([]Note, error) { return s.List(ctx, in.Limit.Value, in.Offset.Value) },
+			})
+			web.Delete(api, "/notes/{id}", web.Endpoint[IDReq, web.Empty]{
+				Name: "notes.delete", Summary: "Delete a note", Auth: write, Fails: []*errs.Error{ErrNotFound},
+				Run: func(ctx context.Context, in IDReq) (web.Empty, error) { return web.Empty{}, s.Delete(ctx, in.ID.Value) },
+			})
+		}, web.GroupName("notes"), web.GroupTags("notes")),
+	)
+}

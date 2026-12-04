@@ -133,7 +133,7 @@ func cmdGenerate(args []string) error {
 			if err := os.WriteFile(target, res.content, 0o644); err != nil {
 				return err
 			}
-			fmt.Fprintf(genOut, "wrote %s (%d request types, %d documented types, %d typed constructors)\n", rel(target), res.requestTypes, res.docTypes, res.constructors)
+			fmt.Fprintf(genOut, "wrote %s (%d request types, %d response encoders, %d documented types, %d typed constructors)\n", rel(target), res.requestTypes, res.responses, res.docTypes, res.constructors)
 		}
 	}
 	if check {
@@ -155,6 +155,7 @@ type genResult struct {
 	content      []byte
 	warnings     []string
 	requestTypes int
+	responses    int
 	docTypes     int
 	constructors int
 }
@@ -167,6 +168,7 @@ func generateFrom(p *genPkg, g *wireGraph) (*genResult, error) {
 	res := &genResult{content: content, warnings: p.warnings}
 	if content != nil {
 		res.requestTypes = bytes.Count(content, []byte("web.RegisterCodec("))
+		res.responses = bytes.Count(content, []byte("web.RegisterEncoder("))
 		res.docTypes = bytes.Count(content, []byte("\": \""))
 		res.constructors = bytes.Count(content, []byte("di.RegisterCtor("))
 	}

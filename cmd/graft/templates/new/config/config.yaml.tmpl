@@ -2,3 +2,23 @@
 # with environment variables ({{.EnvPrefix}}_<SECTION>_<KEY>) or flags (--section.key=value).
 server:
   port: 8080
+{{- if .GRPC}}
+
+grpc:
+  port: 50051
+{{- end}}
+{{- if .DB}}
+
+database:
+  # driver and dsn are per profile: SQLite in config-dev.yaml, Postgres in
+  # config-prod.yaml. They are not set here, so a profile that forgets them
+  # fails to start instead of falling back to another profile's database.
+  migrate: auto   # apply migrations at startup in dev and test; not in prod
+{{- end}}
+{{- if .Notes}}
+
+security:
+  # Endpoints need a login unless they say Public. The write endpoints accept
+  # the key in {{.EnvPrefix}}_API_KEY, sent as the X-API-Key header.
+  default_access: authenticated
+{{- end}}

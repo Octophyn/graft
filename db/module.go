@@ -57,12 +57,22 @@ func Module(opts ...ModuleOption) graft.Module {
 	return graft.NewModule("db",
 		cfgItem,
 		graft.Supply(o.migrations, DatasourceSet{specs: o.datasources, errs: o.errs, connector: o.connector}),
-		graft.Provide(func(cfg Config, log *slog.Logger, info graft.Info, set MigrationSet) (*DB, error) {
+		graft.Provide(func(cfg Config, raw *config.Config, log *slog.Logger, info graft.Info, set MigrationSet) (*DB, error) {
 			conn, err := connectorFor(o.connector, ConnectInput{Datasource: DefaultDatasource, Config: cfg})
 			if err != nil {
 				return nil, err
 			}
-			return openDB(cfg, log, info.Profile, set, conn)
+			d, err := openDB(cfg, log, info.Profile, set, conn)
+			if err != nil {
+				return nil, err
+			}
+			d.followRotation(raw, func() (Config, error) {
+				if o.cfg != nil {
+					return config.Bind[Config](raw.Override(map[string]any{"database": o.cfg.values()}, "code"), "database")
+				}
+				return config.Bind[Config](raw, "database")
+			})
+			return d, nil
 		}),
 		graft.Provide(NewDatasources),
 	)

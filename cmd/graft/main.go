@@ -1,11 +1,15 @@
 // Command graft is the Graft developer CLI.
 //
-//	graft new <name>               scaffold a service
+//	graft new <name> [--template t] scaffold a service (rest, grpc, worker, full; graft new --list)
 //	graft docs diff old new        compare two descriptors; fail CI on breaking changes
 //	graft docs account <username>  print a username:hash entry for server.docs.secure.accounts
 //	graft doctor [pkg] [--profile prod]  static report: wiring, config provenance, API and production-readiness checks
 //	graft generate [dir...]        generate binders, validators, docs and typed constructors; check wiring
 //	graft dev [pkg]                run the app, rebuilding and restarting on change, with the dev UI
+//	graft run|build|check|test|fmt|vet|lint|vuln  run, release build and the CI quality gate
+//	graft config|routes|health|version             configuration, endpoints, probes, versions
+//	graft console|call|services|bench              interactive operator console, HTTP calls, dev containers, benchmark baselines
+//	graft security check|secret|password|sbom|licenses  security gate, secrets, password hashes, supply chain
 //	graft api snapshot|check|diff  record the exported API, and check that a change keeps it compatible
 //	graft migrate ...              create, lint, run and check database migrations
 //	graft upgrade [dir...]         find (and with --fix, rewrite) what an upgrade of Graft breaks in your app
@@ -19,9 +23,61 @@ import (
 const usage = `graft - Graft developer CLI
 
 Usage:
-  graft new <name> [--module path] [--replace path]
-        Create a new service. --replace points the generated go.mod at a local
-        checkout of Graft (useful until Graft is published).
+  graft new <name> [--template rest|grpc|worker|full] [--module path] [--replace path]
+        Create a new service from a template (default rest; graft new --list
+        describes them). --replace points the generated go.mod at a local
+        checkout of Graft.
+  graft run [pkg] [--profile p] [-- app args]
+        Run the application once (graft dev watches and restarts instead).
+  graft build [pkg] [--out file] [--os goos] [--arch goarch] [--skip-check] [--offline] [--image] [--tag t] [--push]
+        graft check, then a reproducible static release binary (bin/<name>);
+        --image builds the Dockerfile with podman or docker, --push pushes it.
+  graft check [pkg] [--profile prod] [--skip step,...] [--offline] [--fail-fast]
+        The CI quality gate: fmt, vet, lint, generate, test, vuln, doctor, upgrade.
+  graft test [packages] [--no-race] [--cover] [--min-coverage N]
+  graft fmt [--check] | graft vet [packages] | graft lint | graft vuln [packages]
+        The gate's steps one at a time. lint: queries built from values, and
+        context.Background() where a ctx is in scope.
+  graft config validate|show|explain [key] [pkg] [--profile p] [--prefix s] [--json]
+        The configuration as a profile binds it, with the source of every value.
+  graft routes [pkg] [--profile dev] [--json]
+        Every HTTP endpoint with who may call it and the errors it declares.
+  graft health [--url u] [--path /readyz] [--timeout 3s]
+        Probe a running application; exits non-zero unless it answers 2xx.
+  graft version
+        The CLI's version and the Graft modules the current project uses.
+
+  graft tool <name> | jobs | outbox | messaging dlq | cache | tenants | db | logs level
+        Operator commands, run by the application itself in tool mode (its
+        configuration, database and broker): inspect and repair jobs, parked
+        outbox messages and dead letters; invalidate shared cache entries;
+        migrate tenant databases; seed, describe or open the database; change
+        a running app's log level. graft ops lists every form.
+  graft console [--profile p] [--pkg dir]
+        An interactive prompt in one wired application: each line is an
+        operator command (db query SELECT ..., jobs stats, migrate status).
+  graft call <METHOD> <path> [--url u] [--data json|@file|-] [-H "K: v"] [--token t]
+        Send one HTTP request to a running application (gRPC: use grpcurl).
+  graft services up [service...] | down [service...] | status
+        Development dependencies in containers: postgres, mysql, redis, nats,
+        kafka, jaeger (with no names, what go.mod uses).
+  graft bench save|compare [packages] [--name base] [--threshold 10]
+        Save a benchmark baseline, then compare a later run against it.
+
+  graft security check [pkg] [--profile prod] [--offline]
+        Security findings in the configuration and endpoints, secrets written
+        into configuration files, and govulncheck.
+  graft secret new [--bytes 32] [--format base64url|base64|hex]
+        A random secret for signing keys, session secrets and tokens.
+  graft password hash | graft password verify <hash>
+        A PBKDF2 password hash (security.DefaultHasher's format), from stdin.
+  graft sbom [binary] [--out file]
+        A CycloneDX SBOM of the modules linked into the binary.
+  graft licenses [check] [--deny list] [--json]
+        The license of every linked module; check fails on denied or unknown ones.
+  graft completion bash|zsh|fish
+        Shell completion for graft.
+
   graft docs account <username>
         Print a "username:hash" entry for server.docs.secure.accounts. The
         password is read from standard input.
@@ -106,6 +162,60 @@ func main() {
 		err = cmdUpgrade(args)
 	case "migrate":
 		err = cmdMigrate(args)
+	case "run":
+		err = cmdRun(args)
+	case "build":
+		err = cmdBuild(args)
+	case "check":
+		err = cmdCheck(args)
+	case "test":
+		err = cmdTest(args)
+	case "fmt":
+		err = cmdFmt(args)
+	case "vet":
+		err = cmdVet(args)
+	case "lint":
+		err = cmdLint(args)
+	case "vuln":
+		err = cmdVuln(args)
+	case "config":
+		err = cmdConfig(args)
+	case "routes":
+		err = cmdRoutes(args)
+	case "health":
+		err = cmdHealth(args)
+	case "version", "--version":
+		err = cmdVersion(args)
+	case "tool":
+		err = cmdTool(args)
+	case "jobs", "outbox", "messaging", "cache", "tenants":
+		err = runToolCommand(os.Args[1], args)
+	case "db":
+		err = cmdDB(args)
+	case "logs":
+		err = cmdLogs(args)
+	case "console":
+		err = runToolCommand("console", args)
+	case "ops":
+		fmt.Println(opsUsage)
+	case "call":
+		err = cmdCall(args)
+	case "secret":
+		err = cmdSecret(args)
+	case "password":
+		err = cmdPassword(args)
+	case "security":
+		err = cmdSecurity(args)
+	case "services":
+		err = cmdServices(args)
+	case "sbom":
+		err = cmdSBOM(args)
+	case "licenses":
+		err = cmdLicenses(args)
+	case "bench":
+		err = cmdBench(args)
+	case "completion":
+		err = cmdCompletion(args)
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 	default:

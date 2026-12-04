@@ -50,7 +50,8 @@ type DB struct {
 	migrator *Migrator
 	mode     string // what Start does with migrations: "up", "check" or "off"
 	profile  string
-	health   *stdsql.DB // one reserved connection for health checks, so a saturated pool still reports truthfully
+	health   *stdsql.DB         // one reserved connection for health checks, so a saturated pool still reports truthfully
+	rotator  *rotatingConnector // nil when the application opens connections through its own connector
 }
 
 // ErrPoolTimeout is returned when no pooled connection became free within
@@ -77,12 +78,15 @@ func openDB(cfg Config, log *slog.Logger, profile string, migrations MigrationSe
 	if cfg.AcquireTimeout <= 0 {
 		cfg.AcquireTimeout = 3 * time.Second // a Config built by hand, not bound from configuration
 	}
-	open := func() (*stdsql.DB, error) {
-		if conn != nil {
-			return stdsql.OpenDB(conn), nil
+	var rotator *rotatingConnector
+	if conn == nil {
+		// sql.Open's connector, with a DSN that can be rotated (followRotation).
+		if rotator, err = newRotatingConnector(cfg.Driver, cfg.DSN); err != nil {
+			return nil, fmt.Errorf("db: open %q (is the driver imported?): %w", cfg.Driver, err)
 		}
-		return stdsql.Open(cfg.Driver, cfg.DSN)
+		conn = rotator
 	}
+	open := func() (*stdsql.DB, error) { return stdsql.OpenDB(conn), nil }
 	pool, err := open()
 	if err != nil {
 		return nil, fmt.Errorf("db: open %q (is the driver imported?): %w", cfg.Driver, err)
@@ -99,7 +103,7 @@ func openDB(cfg Config, log *slog.Logger, profile string, migrations MigrationSe
 	health.SetMaxOpenConns(1)
 	health.SetMaxIdleConns(1)
 	health.SetConnMaxLifetime(cfg.ConnMaxLifetime)
-	d := &DB{cfg: cfg, pool: pool, health: health, dialect: dialect, log: log, profile: profile}
+	d := &DB{cfg: cfg, pool: pool, health: health, dialect: dialect, log: log, profile: profile, rotator: rotator}
 	d.migrator, err = newMigrator(d, migrations)
 	if err != nil {
 		_ = pool.Close()
