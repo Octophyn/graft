@@ -11,6 +11,19 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **`graft new` (fix):** a new project requires the Graft version of the CLI
+  that created it (the one recorded in the binary by `go install
+  .../cmd/graft@<version>`), as its `go.mod` comment says; a development build
+  uses the latest release. Before, v0.1.0's CLI wrote `v0.0.2`, older than the
+  code it generates; Go's module resolution raised it to v0.1.0 whenever the
+  project used another released module, which every template does.
+
+## 2026-12-04: v0.1.0 of every module
+
+Every module, including the first release of `secrets/aws`, `secrets/azure`,
+`secrets/gcp` and `secrets/vault`, is at `v0.1.0`. Each module now carries
+the LICENSE file and requires Go 1.27.0 (the v0.0.x releases required 1.27.4).
+
 - **Secrets from secret managers** (new pre-1.0 modules `secrets/aws`,
   `secrets/gcp`, `secrets/azure`, `secrets/vault`; core). A configuration value
   can reference a secret instead of holding it: `${awssm://prod/db#password}`
