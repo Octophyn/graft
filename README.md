@@ -212,10 +212,10 @@ application's own commands) inspect and repair a running system through the
 application's binary, one at a time or at the `graft console` prompt; `graft help` and `graft ops` list them all.
 
 `make integration` starts Postgres, MySQL, Redis (single, Cluster, Sentinel),
-Kafka and NATS (single nodes and 3-node clusters), an OpenTelemetry collector
-and Keycloak, and tests every module against them: TLS and every
+Kafka and NATS (single nodes and 3-node clusters), an OpenTelemetry collector,
+Keycloak and Toxiproxy, and tests every module against them: TLS and every
 authentication mode, databases and brokers killed under load, a cluster losing
-a node, tenant isolation, dead-lettering and de-duplication under redelivery,
+a node, chaos (stalled, slow and reset connections through Toxiproxy), tenant isolation, dead-lettering and de-duplication under redelivery,
 and an OAuth2 login through Keycloak. It needs podman and a few GB of memory,
 and takes about ten minutes.
 

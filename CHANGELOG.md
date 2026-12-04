@@ -11,6 +11,22 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **`jobs`, `outbox` (fix):** the jobs worker's polls and cleanups, the
+  scheduler's steps, job lease renewals, and the outbox relay's lease checks,
+  publishing and cleanup now have deadlines (the visibility timeout, at most
+  30 s; a third of it for renewals; the relay's `lease_ttl`). Before, a
+  database reply lost to a dead host or a partition stalled the worker or the
+  relay for about 15 minutes (until TCP gave up), logging nothing. Found by the
+  new chaos tests.
+- **`messaging/nats` (behaviour):** a dead connection is now noticed in about a
+  minute: the client pings every 20 s and drops the connection after 3
+  unanswered pings (new `ping_interval` and `max_pings_out`, and
+  `Options.PingInterval` and `Options.MaxPingsOut`). nats.go's defaults
+  (2 minutes, 2 pings) took several minutes.
+- **Integration tests:** a chaos suite (Toxiproxy, started by
+  `scripts/services.sh`) stalls, slows and resets the connections to
+  Postgres, MySQL, Redis, NATS and an HTTP dependency while they are in use.
+
 - **CLI, security and supply chain:** `graft security check` (the security
   findings of `doctor` for a profile, default prod, plus API docs served
   without a login, and govulncheck unless `--offline`), `graft secret new`

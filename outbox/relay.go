@@ -69,8 +69,14 @@ func (r *Relay) Run(ctx context.Context) error {
 		}
 	}()
 	backoff := r.cfg.PollInterval
+	// Every step is bounded by the lease TTL: past it another instance may hold
+	// the lease, and a reply lost to a dead database host would otherwise be
+	// waited for until TCP gives up (about 15 minutes) with the relay idle.
+	step := func() (context.Context, context.CancelFunc) { return context.WithTimeout(ctx, r.cfg.LeaseTTL) }
 	for ctx.Err() == nil {
-		ok, err := r.lease.acquire(ctx)
+		sctx, cancel := step()
+		ok, err := r.lease.acquire(sctx)
+		cancel()
 		switch {
 		case err != nil:
 			if ctx.Err() == nil {
@@ -89,7 +95,9 @@ func (r *Relay) Run(ctx context.Context) error {
 		if !r.leader.Swap(true) {
 			r.log.Info("outbox relay is now active", "holder", r.lease.holder)
 		}
-		n, err := r.cycle(ctx)
+		sctx, cancel = step()
+		n, err := r.cycle(sctx)
+		cancel()
 		switch {
 		case err != nil:
 			if ctx.Err() == nil {
@@ -104,7 +112,9 @@ func (r *Relay) Run(ctx context.Context) error {
 			continue // more are waiting
 		}
 		backoff = r.cfg.PollInterval
-		r.cleanup(ctx)
+		sctx, cancel = step()
+		r.cleanup(sctx)
+		cancel()
 		r.sleep(ctx, r.cfg.PollInterval)
 	}
 	return nil

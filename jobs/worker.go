@@ -223,12 +223,16 @@ func (w *Worker) Run(ctx context.Context) error {
 	lastClean := time.Time{}
 	for ctx.Err() == nil && !w.draining.Load() {
 		if time.Since(lastClean) > time.Minute {
-			w.clean(ctx)
+			cctx, cancel := context.WithTimeout(ctx, opTimeout(w.cfg))
+			w.clean(cctx)
+			cancel()
 			lastClean = time.Now()
 		}
 		free := cap(w.slots) - len(w.slots)
 		if free > 0 {
-			rows, err := w.claim(ctx, free)
+			pctx, cancel := context.WithTimeout(ctx, opTimeout(w.cfg))
+			rows, err := w.claim(pctx, free)
+			cancel()
 			if err != nil {
 				if ctx.Err() == nil {
 					w.log.Error("claiming jobs failed", "error", err)
@@ -250,6 +254,12 @@ func (w *Worker) Run(ctx context.Context) error {
 	}
 	return nil
 }
+
+// opTimeout bounds one poll, cleanup or scheduler step. Without a bound, a
+// query whose reply is lost (a database host that dies, a network partition)
+// is waited for until TCP gives up, about 15 minutes, and the loop does
+// nothing meanwhile. A claim that takes longer than a job's lease is useless anyway.
+func opTimeout(cfg Config) time.Duration { return min(cfg.VisibilityTimeout, 30*time.Second) }
 
 // idle waits for the poll interval, a freed slot, or shutdown.
 func (w *Worker) idle(ctx context.Context) {
@@ -345,7 +355,11 @@ func (w *Worker) execute(c claimed) {
 			case <-jctx.Done():
 				return
 			case <-t.C:
-				ok, err := w.extend(jctx, c.ID)
+				// Bounded by the renewal interval: a renewal stuck on a stalled
+				// database must not stop the next one noticing a lost lease.
+				ectx, ecancel := context.WithTimeout(jctx, w.cfg.VisibilityTimeout/3)
+				ok, err := w.extend(ectx, c.ID)
+				ecancel()
 				if err == nil && !ok {
 					log.Warn("lost the lease on a running job; cancelling it")
 					cancel()

@@ -33,6 +33,12 @@ type Config struct {
 	MaxAge        time.Duration `config:"max_age" default:"0s" validate:"min=0s"`
 	Replicas      int           `default:"1" validate:"min=1,max=5"`
 	Memory        bool
+	// PingInterval and MaxPingsOut are how a dead connection is noticed: after
+	// max_pings_out pings go unanswered, the client drops the connection and
+	// reconnects. With the defaults a server that stops answering (a host that
+	// died, a partition) is noticed within about a minute.
+	PingInterval time.Duration `config:"ping_interval" default:"20s" validate:"min=100ms"`
+	MaxPingsOut  int           `config:"max_pings_out" default:"3" validate:"min=1,max=100"`
 	// TLS connects with TLS, verifying the server against the system roots.
 	// The tls_* files give a private CA, a client certificate (mutual TLS)
 	// and the name to verify; setting any of them turns TLS on.
@@ -89,7 +95,8 @@ func OptionsFromSection(c *config.Config, section string) (Options, error) {
 		return Options{}, fmt.Errorf("%s: %w", section, err)
 	}
 	return Options{URL: cfg.URL, Partitions: cfg.Partitions, SubjectPrefix: cfg.SubjectPrefix,
-		AckWait: cfg.AckWait, MaxAge: cfg.MaxAge, Replicas: cfg.Replicas, Memory: cfg.Memory, Connect: connect}, nil
+		AckWait: cfg.AckWait, MaxAge: cfg.MaxAge, Replicas: cfg.Replicas, Memory: cfg.Memory,
+		PingInterval: cfg.PingInterval, MaxPingsOut: cfg.MaxPingsOut, Connect: connect}, nil
 }
 
 // connectOptions turns the TLS and credential settings into nats.go options.
