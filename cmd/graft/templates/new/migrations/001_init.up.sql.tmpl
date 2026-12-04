@@ -1,0 +1,14 @@
+{{- if .Notes}}
+CREATE TABLE notes (
+    id         BIGINT PRIMARY KEY, -- chosen by the application (see notes.Service.Create)
+    title      VARCHAR(200) NOT NULL,
+    created_at TIMESTAMP NOT NULL
+);
+{{- end}}
+{{- if .Worker}}
+CREATE TABLE orders_seen (
+    order_id   VARCHAR(64) NOT NULL,
+    total      BIGINT NOT NULL,
+    seen_at    TIMESTAMP NOT NULL
+);
+{{- end}}

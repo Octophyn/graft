@@ -37,7 +37,11 @@ func jobsDB(t *testing.T, e engine) (*db.DB, *jobs.Queue) {
 
 func runWorker(t *testing.T, q *jobs.Queue, cfg jobs.Config, reg func(*jobs.Worker)) {
 	t.Helper()
-	w := jobs.NewWorker(q, cfg, quiet, jobs.NewMetrics())
+	runWorkerWith(t, jobs.NewWorker(q, cfg, quiet, jobs.NewMetrics()), reg)
+}
+
+func runWorkerWith(t *testing.T, w *jobs.Worker, reg func(*jobs.Worker)) {
+	t.Helper()
 	reg(w)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})

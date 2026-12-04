@@ -18,6 +18,7 @@ import (
 	"math"
 	"math/big"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Octophyn/graft"
@@ -44,6 +45,45 @@ type keySource interface {
 type staticKey verifyKey
 
 func (s staticKey) key(context.Context, string) (verifyKey, error) { return verifyKey(s), nil }
+
+// hmacKeys is the jwt.secret. A rotation (a secret reference whose value
+// changed) replaces it; tokens signed with the previous secret are accepted
+// until the rotation grace ends, so tokens issued just before are not cut off.
+type hmacKeys struct {
+	mu    sync.RWMutex
+	cur   []byte
+	prev  []byte
+	until time.Time
+	now   func() time.Time
+}
+
+func (h *hmacKeys) key(context.Context, string) (verifyKey, error) {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return verifyKey{secret: h.cur}, nil
+}
+
+// previous returns the replaced secret while its grace lasts.
+func (h *hmacKeys) previous() (verifyKey, bool) {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	if h.prev == nil || !h.now().Before(h.until) {
+		return verifyKey{}, false
+	}
+	return verifyKey{secret: h.prev}, true
+}
+
+func (h *hmacKeys) current() []byte {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.cur
+}
+
+func (h *hmacKeys) rotate(secret []byte, grace time.Duration) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.prev, h.cur, h.until = h.cur, secret, h.now().Add(grace)
+}
 
 // jwtVerifier validates compact JWS tokens. Hardening, deliberately:
 //   - the algorithm must be in the allowlist AND match the key's type, which
@@ -103,7 +143,15 @@ func (v *jwtVerifier) verify(ctx context.Context, token string) (map[string]any,
 		return nil, invalid("%v", err)
 	}
 	if err := verifySignature(hdr.Alg, key, parts[0]+"."+parts[1], sig); err != nil {
-		return nil, err
+		// A secret just rotated: the previous one is still accepted for a while.
+		prev, rotating := v.keys.(interface{ previous() (verifyKey, bool) })
+		if !rotating {
+			return nil, err
+		}
+		pk, ok := prev.previous()
+		if !ok || verifySignature(hdr.Alg, pk, parts[0]+"."+parts[1], sig) != nil {
+			return nil, err
+		}
 	}
 	var claims map[string]any
 	if err := decodePart(parts[1], &claims); err != nil {

@@ -107,6 +107,7 @@ func NewCatalog() *StaticCatalog
 func NewDelegatingEncoder(primary PasswordEncoder, others ...PasswordEncoder) *DelegatingEncoder
 func NewIssuer(secret, issuer, audience string, ttl time.Duration) (*Issuer, error)
 func NewLimiter(rate float64, burst int) *Limiter
+func NewMemoryOneTimeStore() *MemoryOneTimeStore
 func NewMemoryRememberStore() *MemoryRememberStore
 func NewMemorySessionStore() *MemorySessionStore
 func NewRememberMe(cfg RememberConfig, store RememberStore, load func(ctx context.Context, subject string) (graft.Identity, error), log *slog.Logger) (*RememberMe, error)
@@ -134,6 +135,8 @@ imethod Authenticator.Authenticate(r *http.Request) (id graft.Identity, ok bool,
 imethod Catalog.Load(ctx context.Context) (CatalogData, error)
 imethod Establisher.Establish(w http.ResponseWriter, r *http.Request, id graft.Identity) (map[string]any, error)
 imethod GrantResolver.Grants(ctx context.Context, id graft.Identity) (Grants, error)
+imethod OneTimeStore.Consume(ctx context.Context, key string) (address string, ok bool, err error)
+imethod OneTimeStore.Put(ctx context.Context, key, address string, ttl time.Duration) error
 imethod PasswordEncoder.Hash(password string) (string, error)
 imethod PasswordEncoder.Supports(stored string) bool
 imethod PasswordEncoder.Verify(password, stored string) (ok, needsRehash bool, err error)
@@ -152,6 +155,8 @@ method (*DelegatingEncoder) Supports(stored string) bool
 method (*DelegatingEncoder) Verify(password, stored string) (bool, bool, error)
 method (*Issuer) Issue(subject string, roles, scopes []string, extra map[string]any) (token string, expires time.Time, err error)
 method (*Limiter) Allow(key string) (ok bool, retryAfter time.Duration)
+method (*MemoryOneTimeStore) Consume(_ context.Context, key string) (string, bool, error)
+method (*MemoryOneTimeStore) Put(_ context.Context, key, address string, ttl time.Duration) error
 method (*MemoryRememberStore) Delete(_ context.Context, series string) error
 method (*MemoryRememberStore) DeleteSubject(_ context.Context, subject string) error
 method (*MemoryRememberStore) Load(_ context.Context, series string) (RememberToken, bool, error)
@@ -210,10 +215,12 @@ type IntrospectionConfig struct
 type Issuer struct
 type JWTConfig struct
 type Limiter struct
+type MemoryOneTimeStore struct
 type MemoryRememberStore struct
 type MemorySessionStore struct
 type ModuleOption func(*moduleOpts)
 type OIDCConfig struct
+type OneTimeStore interface
 type PasswordEncoder interface
 type Policy func(r *http.Request, id graft.Identity, a web.Access) error
 type PreAuthConfig struct
@@ -236,6 +243,7 @@ var DefaultHasher
 var ErrIdentityGone
 
 pkg github.com/Octophyn/graft/security/storetest
+func OneTimeStore(t *testing.T, newStore func(t *testing.T) security.OneTimeStore)
 func RememberStore(t *testing.T, newStore func(t *testing.T) security.RememberStore)
 func SessionStore(t *testing.T, newStore func(t *testing.T) security.SessionStore)
 

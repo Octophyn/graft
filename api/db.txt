@@ -16,6 +16,9 @@ field Config.MaxOpenConns int `default:"25" validate:"min=1"`
 field Config.Migrate string `default:"auto" validate:"oneof=auto on off check"`
 field Config.MigrateLockTimeout time.Duration `default:"60s" validate:"min=1s"`
 field Config.PingTimeout time.Duration `default:"5s" validate:"min=1ms"`
+field ConnectInput.Config Config
+field ConnectInput.Datasource string
+field ConnectInput.Tenant string
 field Migration.Checksum string
 field Migration.Down string
 field Migration.DownChecksum string
@@ -49,6 +52,7 @@ field SchemaDiff.Change string `json:"change"`
 field SchemaDiff.Object string `json:"object"`
 func AfterCommit(ctx context.Context, fn func(context.Context))
 func DatasourceConfig(c Config) DatasourceOption
+func DatasourceConnector(f ConnectorFunc) DatasourceOption
 func DatasourceMigrations(fsys fs.FS, dir string) DatasourceOption
 func IDColumn(name string) RepositoryOption
 func InTx(ctx context.Context) bool
@@ -68,8 +72,10 @@ func RequiresNew() TxOption
 func Retry(n int) TxOption
 func Tenant(ctx context.Context) (string, error)
 func TenantColumn(name string) RepositoryOption
+func TenantConnector(f ConnectorFunc) TenantDBsOption
 func Tx[T any](ctx context.Context, d *DB, fn func(ctx context.Context) (T, error), opts ...TxOption) (T, error)
 func WithConfig(c Config) ModuleOption
+func WithConnector(f ConnectorFunc) ModuleOption
 func WithDatasource(name string, opts ...DatasourceOption) ModuleOption
 func WithDialect(driver string, d Dialect) ModuleOption
 func WithMigrations(fsys fs.FS, dir string) ModuleOption
@@ -139,6 +145,8 @@ method (Report) Failed(strict bool) bool
 type AdvisoryLocker interface
 type Config struct
 type Conn interface
+type ConnectInput struct
+type ConnectorFunc func(in ConnectInput) (driver.Connector, error)
 type DB struct
 type DatasourceOption func(*datasourceSpec)
 type Datasources struct

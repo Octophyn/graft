@@ -33,7 +33,7 @@ func TestExpand(t *testing.T) {
 		{"$HOST", "$HOST", true},
 	}
 	for _, tc := range cases {
-		got, ok := expand(tc.in, look)
+		got, ok, _, _ := expand(tc.in, look, nil)
 		if got != tc.want || ok != tc.ok {
 			t.Errorf("expand(%q) = %q, %v; want %q, %v", tc.in, got, ok, tc.want, tc.ok)
 		}
@@ -100,6 +100,6 @@ func FuzzExpand(f *testing.F) {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
-		expand(s, func(k string) (string, bool) { return "v", k == "A" })
+		_, _, _, _ = expand(s, func(k string) (string, bool) { return "v", k == "A" }, func(string) (string, error) { return "s", nil })
 	})
 }

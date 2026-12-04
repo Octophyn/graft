@@ -8,39 +8,212 @@ import (
 	"strings"
 	"testing"
 	"time"
+{{- if .Notes}}
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+{{- end}}
 
 	"github.com/Octophyn/graft"
 	"github.com/Octophyn/graft/config"
+{{- if or .Hello .Notes}}
 	"github.com/Octophyn/graft/web"
+{{- end}}
+{{- if .GRPC}}
+	"errors"
+
+	"google.golang.org/protobuf/types/known/wrapperspb"
+
+	"github.com/Octophyn/graft/errs"
+	"github.com/Octophyn/graft/rpc"
+{{- end}}
+{{- if .Worker}}
+	"github.com/Octophyn/graft/db"
+	"github.com/Octophyn/graft/jobs"
+	"github.com/Octophyn/graft/messaging"
+
+	"{{.Module}}/internal/worker"
+{{- end}}
 )
 
-// TestApp boots the real application on a random port and calls it.
-func TestApp(t *testing.T) {
-	cfg := config.FromMap(map[string]any{"server": map[string]any{"port": 0}})
-	var srv *web.Server
-	app, err := graft.New(append(appOptions(),
-		graft.WithConfig(cfg),
-		graft.WithLogger(slog.New(slog.NewTextHandler(io.Discard, nil))),
-		graft.NewModule("test", graft.Invoke(func(s *web.Server) { srv = s })))...)
+// testApp boots the real application in-process: a random HTTP port{{if .GRPC}} and gRPC
+// port{{end}}{{if .DB}}, a private in-memory database{{end}}, the "test" profile. invoke receives
+// components from the container, as a module would.
+func testApp(t *testing.T, invoke any) *graft.App {
+	t.Helper()
+	cfg := config.FromMap(map[string]any{
+		"server": map[string]any{"port": 0},
+{{- if .GRPC}}
+		"grpc": map[string]any{"port": 0},
+{{- end}}
+{{- if .DB}}
+		"database": map[string]any{"driver": "sqlite", "dsn": "file:" + t.Name() + "?mode=memory&cache=shared", "max_open_conns": 4},
+{{- end}}
+{{- if .Worker}}
+		"jobs": map[string]any{"poll_interval": "50ms"},
+{{- end}}
+	})
+	opts := append(appOptions(), graft.Profile("test"), graft.WithConfig(cfg),
+		graft.WithLogger(slog.New(slog.NewTextHandler(io.Discard, nil))))
+	if invoke != nil {
+		opts = append(opts, graft.NewModule("test", graft.Invoke(invoke)))
+	}
+	app, err := graft.New(opts...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := app.Start(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	defer func() {
+	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_ = app.Stop(ctx)
-	}()
+	})
+	return app
+}
 
-	res, err := http.Get("http://" + srv.Addr() + "/api/v1/hello/ada")
+func call(t *testing.T, method, url, key, body string) (int, string) {
+	t.Helper()
+	req, err := http.NewRequest(method, url, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if key != "" {
+		req.Header.Set("X-API-Key", key)
+	}
+	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer res.Body.Close()
-	body, _ := io.ReadAll(res.Body)
-	if res.StatusCode != 200 || !strings.Contains(string(body), "hello, ada") {
-		t.Fatalf("%d %s", res.StatusCode, body)
+	b, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(b)
+}
+{{- if .Hello}}
+
+func TestHello(t *testing.T) {
+	var srv *web.Server
+	testApp(t, func(s *web.Server) { srv = s })
+	code, body := call(t, "GET", "http://"+srv.Addr()+"/api/v1/hello/ada", "", "")
+	if code != 200 || !strings.Contains(body, "hello, ada") {
+		t.Fatalf("%d %s", code, body)
 	}
 }
+{{- end}}
+{{- if .Notes}}
+
+func TestNotes(t *testing.T) {
+	raw := make([]byte, 24)
+	_, _ = rand.Read(raw)
+	key := hex.EncodeToString(raw) // a fresh key for this run, never a fixed one
+	t.Setenv("{{.EnvPrefix}}_API_KEY", key)
+	var srv *web.Server
+	testApp(t, func(s *web.Server) { srv = s })
+	base := "http://" + srv.Addr() + "/api/v1/notes"
+
+	if code, body := call(t, "POST", base, "", `{"title":"Buy milk"}`); code != 401 {
+		t.Fatalf("a write without the API key: %d %s", code, body)
+	}
+	code, body := call(t, "POST", base, key, `{"title":"Buy milk"}`)
+	if code != 201 {
+		t.Fatalf("create: %d %s", code, body)
+	}
+	var created struct {
+		Data struct {
+			ID int64 `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(body), &created); err != nil || created.Data.ID == 0 {
+		t.Fatalf("%v %s", err, body)
+	}
+	one := base + "/" + jsonNumber(created.Data.ID)
+	if code, body := call(t, "GET", one, "", ""); code != 200 || !strings.Contains(body, "Buy milk") {
+		t.Fatalf("get: %d %s", code, body)
+	}
+	if code, body := call(t, "GET", base, "", ""); code != 200 || !strings.Contains(body, "Buy milk") {
+		t.Fatalf("list: %d %s", code, body)
+	}
+	if code, body := call(t, "DELETE", one, key, ""); code != 200 && code != 204 {
+		t.Fatalf("delete: %d %s", code, body)
+	}
+	if code, body := call(t, "GET", one, "", ""); code != 404 || !strings.Contains(body, "NOTE_NOT_FOUND") {
+		t.Fatalf("a deleted note is a typed 404: %d %s", code, body)
+	}
+	if code, body := call(t, "POST", base, key, `{"title":""}`); code != 422 || !strings.Contains(body, "VALIDATION_FAILED") {
+		t.Fatalf("an invalid body is a 422 that names the field: %d %s", code, body)
+	}
+}
+
+func jsonNumber(n int64) string { b, _ := json.Marshal(n); return string(b) }
+{{- end}}
+{{- if .GRPC}}
+
+func TestGreeter(t *testing.T) {
+	var srv *rpc.Server
+	testApp(t, func(s *rpc.Server) { srv = s })
+	conn, err := srv.Conn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	greet := rpc.Call[*wrapperspb.StringValue, *wrapperspb.StringValue](conn, "{{.Name}}.v1.Greeter", "Greet")
+	got, err := greet(context.Background(), wrapperspb.String("ada"))
+	if err != nil || got.GetValue() != "hello, ada" {
+		t.Fatalf("%v %v", got, err)
+	}
+	_, err = greet(context.Background(), wrapperspb.String(""))
+	var e *errs.Error
+	if !errors.As(rpc.AsError(err), &e) || e.Code != "EMPTY_NAME" {
+		t.Fatalf("a typed failure reaches the client: %v", err)
+	}
+}
+{{- end}}
+{{- if .Worker}}
+
+func TestWorker(t *testing.T) {
+	var (
+		broker messaging.Broker
+		d      *db.DB
+		q      *jobs.Queue
+	)
+	testApp(t, func(b messaging.Broker, x *db.DB, y *jobs.Queue) { broker, d, q = b, x, y })
+	ctx := context.Background()
+	ev := worker.OrderPlaced{OrderID: "o-1", Total: 4200}
+	for range 2 { // the same message twice, as a broker may redeliver it
+		if err := worker.OrderPlacedTopic.Publish(ctx, broker, ev, messaging.WithID("order-o-1")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seen := func() int64 {
+		var n int64
+		_ = d.QueryRow(ctx, "SELECT COUNT(*) FROM orders_seen").Scan(&n)
+		return n
+	}
+	eventually(t, "the order to be recorded", func() bool { return seen() >= 1 })
+	time.Sleep(300 * time.Millisecond) // give a duplicate the chance to show
+	if n := seen(); n != 1 {
+		t.Fatalf("%d rows for one order: the inbox must absorb the duplicate", n)
+	}
+
+	if _, err := worker.DailyReport.Enqueue(ctx, q, struct{}{}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the job to run", func() bool {
+		st, err := q.Stats(ctx)
+		return err == nil && st[jobs.StateDone] >= 1
+	})
+}
+
+func eventually(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		if cond() {
+			return
+		}
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}
+{{- end}}

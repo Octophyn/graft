@@ -19,7 +19,7 @@ func runAppIn(dir, pkg string, env ...string) error {
 	cmd := exec.Command("go", "run", pkg)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), env...)
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("running %s failed: %w", pkg, err)
 	}

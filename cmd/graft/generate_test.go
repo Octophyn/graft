@@ -27,12 +27,14 @@ func writeModule(t *testing.T, files map[string]string) string {
 const header = `package app
 
 import (
+	"context"
 	"time"
 
 	"github.com/Octophyn/graft/web"
 )
 
 var _ = time.Second
+var _ context.Context
 `
 
 func gen(t *testing.T, src string) (string, []string) {
@@ -372,5 +374,42 @@ type SendReq struct{ Body web.Body[Sent] }
 	}
 	if !strings.Contains(out, `"github.com/Octophyn/graft/web"`) {
 		t.Fatal("the web import is used and must be present")
+	}
+}
+
+func TestResponseEncodersAreFoundAndGenerated(t *testing.T) {
+	out, warns := gen(t, `
+type Req struct{ ID web.Path[int] }
+type Note struct {
+	ID    int       `+"`json:\"id\"`"+`
+	Title string    `+"`json:\"title,omitempty\"`"+`
+	At    time.Time `+"`json:\"at\"`"+`
+}
+type Page struct{ Items []Note }
+type Strange struct {
+	N int `+"`json:\"n,string\"`"+`
+}
+type NotAResponse struct{ X int }
+
+func register(r *web.Router) {
+	web.Get(r, "/n", web.Endpoint[Req, Page]{})
+	web.Get(r, "/s", web.Endpoint[Req, *Strange]{})
+	_ = func(ctx context.Context, in Req) ([]Note, error) { return nil, nil }
+}
+`)
+	for _, want := range []string{"const _ = web.GeneratedCodeV2", "func graftJSON_Note(", "func graftJSON_Page(", "web.RegisterEncoder(graftJSON_Page)", "graftJSONRoot", "*[]Note"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "graftJSON_NotAResponse") || strings.Contains(out, "graftJSON_Strange") {
+		t.Errorf("encoders for a type that is no response, or that must stay reflective:\n%s", out)
+	}
+	found := false
+	for _, w := range warns {
+		found = found || strings.Contains(w, "Strange is encoded by encoding/json") && strings.Contains(w, ",string")
+	}
+	if !found {
+		t.Errorf("the fallback is reported: %v", warns)
 	}
 }

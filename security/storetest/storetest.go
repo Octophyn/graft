@@ -271,8 +271,6 @@ func RememberStore(t *testing.T, newStore func(t *testing.T) security.RememberSt
 
 // OneTimeStore checks a OneTimeStore: a token is consumed once, concurrent
 // consumers get it exactly once, and it expires.
-//
-// Experimental: see security.OneTimeStore.
 func OneTimeStore(t *testing.T, newStore func(t *testing.T) security.OneTimeStore) {
 	t.Helper()
 	t.Run("once", func(t *testing.T) {

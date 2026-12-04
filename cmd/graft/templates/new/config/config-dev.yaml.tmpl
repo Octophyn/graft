@@ -1,0 +1,14 @@
+# Loaded when GRAFT_PROFILE=dev (graft dev sets it). Development conveniences
+# that production keeps off.
+server:
+  docs:
+    enabled: true   # Graft Docs at /_graft/docs
+    try_it: true    # its console sends real requests to this app
+{{- if .DB}}
+
+database:
+  # SQLite, a file next to the binary: nothing to install for development.
+  driver: sqlite
+  dsn: "file:{{.Name}}.db?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_txlock=immediate"
+  max_open_conns: 4
+{{- end}}

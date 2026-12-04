@@ -1,10 +1,47 @@
 package main
 
 import (
-	"github.com/Octophyn/graft"
-	"github.com/Octophyn/graft/web"
+{{- if .Notes}}
+	"os"
+{{- end}}
 
+	"github.com/Octophyn/graft"
+	"github.com/Octophyn/graft/actuator"
+{{- if .DB}}
+	"github.com/Octophyn/graft/db"
+{{- end}}
+{{- if .Worker}}
+	"github.com/Octophyn/graft/jobs"
+	"github.com/Octophyn/graft/messaging"
+	"github.com/Octophyn/graft/outbox"
+{{- end}}
+{{- if .GRPC}}
+	"github.com/Octophyn/graft/rpc"
+{{- end}}
+{{- if .Notes}}
+	"github.com/Octophyn/graft/security"
+{{- end}}
+	"github.com/Octophyn/graft/web"
+{{- if .DB}}
+	_ "github.com/jackc/pgx/v5/stdlib" // Postgres (database.driver: pgx), for production
+	_ "modernc.org/sqlite"             // SQLite (database.driver: sqlite), the development default
+{{- end}}
+
+{{- if .GRPC}}
+	"{{.Module}}/internal/greeter"
+{{- end}}
+{{- if .Hello}}
 	"{{.Module}}/internal/hello"
+{{- end}}
+{{- if .Notes}}
+	"{{.Module}}/internal/notes"
+{{- end}}
+{{- if .Worker}}
+	"{{.Module}}/internal/worker"
+{{- end}}
+{{- if .DB}}
+	"{{.Module}}/migrations"
+{{- end}}
 )
 
 //go:generate graft generate
@@ -14,9 +51,48 @@ func appOptions() []graft.Option {
 		graft.Name("{{.Name}}"),
 		graft.Version("0.1.0"),
 		graft.ConfigDir("config"),
-		web.Module(),   // HTTP server, typed routing, Graft Docs at /_graft/docs
-		hello.Module(), // your feature modules go here
+{{- if .DB}}
+		db.Module(db.WithMigrations(migrations.Files, ".")), // connected and migrated before the server starts
+{{- end}}
+		web.Module(),      // HTTP server, typed routing, Graft Docs at /_graft/docs
+		actuator.Module(), // /healthz, /readyz, /metrics
+{{- if .Notes}}
+		security.Module(security.WithAuthenticators(apiKeys())), // deny by default; endpoints opt out with Public
+{{- end}}
+{{- if .GRPC}}
+		rpc.Module(), // gRPC server (grpc.port), health and, in dev, reflection
+{{- end}}
+{{- if .Worker}}
+		messaging.Module(), // in-memory broker; messaging.driver: kafka or nats in production
+		outbox.Module(),    // publish with database writes, consume exactly once
+		jobs.Module(),      // durable jobs and a scheduler, stored in the database
+{{- end}}
+{{- if .Hello}}
+		hello.Module(),
+{{- end}}
+{{- if .Notes}}
+		notes.Module(),
+{{- end}}
+{{- if .GRPC}}
+		greeter.Module(),
+{{- end}}
+{{- if .Worker}}
+		worker.Module(),
+{{- end}}
 	}
 }
+{{- if .Notes}}
+
+// apiKeys reads the key that unlocks the write endpoints from
+// {{.EnvPrefix}}_API_KEY (at least 16 characters, e.g. `openssl rand -hex 24`).
+// Without it the application still starts: reads stay open, writes answer 401.
+func apiKeys() security.Authenticator {
+	keys := map[string]graft.Identity{}
+	if k := os.Getenv("{{.EnvPrefix}}_API_KEY"); k != "" {
+		keys[k] = graft.Identity{Subject: "api-client", Roles: []string{"notes:write"}}
+	}
+	return security.APIKeys("X-API-Key", keys)
+}
+{{- end}}
 
 func main() { graft.Run(appOptions()...) }

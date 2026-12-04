@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"math"
+	"path"
 	"regexp"
 	"sort"
 	"strconv"
@@ -191,7 +192,7 @@ func newMigrator(d *DB, set MigrationSet) (*Migrator, error) {
 		if err != nil {
 			return nil, fmt.Errorf("db: migration file %q: version is too large", e.Name())
 		}
-		body, err := fs.ReadFile(set.FS, set.Dir+"/"+e.Name())
+		body, err := fs.ReadFile(set.FS, path.Join(set.Dir, e.Name())) // path.Join, so Dir "." (files at the root of the FS) works
 		if err != nil {
 			return nil, err
 		}

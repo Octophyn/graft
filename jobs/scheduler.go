@@ -186,6 +186,8 @@ func (s *Scheduler) fire(ctx context.Context, e *entry, tick time.Time) {
 	if e.overlap {
 		unique += ":" + strconv.FormatInt(tick.Unix(), 10)
 	}
+	ctx, cancel := context.WithTimeout(ctx, opTimeout(s.cfg))
+	defer cancel()
 	var claimed bool
 	var opts []db.TxOption
 	if s.q.mysql {
@@ -260,7 +262,9 @@ func (s *Scheduler) claimTickMySQL(ctx context.Context, name string, tick time.T
 // and at least one tick has passed since.
 func (s *Scheduler) catchUp(ctx context.Context, e *entry, now time.Time) {
 	type row struct{ LastTick time.Time }
-	r, err := db.QueryOne[row](ctx, s.q.d, "SELECT last_tick FROM graft_schedules WHERE name = "+s.q.ph(1), e.name)
+	qctx, cancel := context.WithTimeout(ctx, opTimeout(s.cfg))
+	defer cancel()
+	r, err := db.QueryOne[row](qctx, s.q.d, "SELECT last_tick FROM graft_schedules WHERE name = "+s.q.ph(1), e.name)
 	if err != nil {
 		return // never ran (or unreadable): there is nothing to catch up on
 	}

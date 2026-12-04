@@ -64,7 +64,7 @@ func buildDocsFor(pkgs []*genPkg) {
 			continue
 		}
 		if err := buildDocsForPkg(p); err != nil {
-			fmt.Fprintf(genErr, "warning: %s: API docs not built at build time: %v\n", rel(p.dir), err)
+			fmt.Fprintf(genErr, "warning: %s: API docs not built into the binary: the application did not start with its default profile here (%v); set GRAFT_PROFILE, or the configuration it needs, to build them now. Otherwise they are built when it starts (if its profile enables them).\n", rel(p.dir), err)
 		}
 	}
 }

@@ -2,14 +2,24 @@ module {{.Module}}
 
 go {{.GoVersion}}
 
+// graft and web are pinned to the CLI's release: code from graft generate is
+// tied to them. The other Graft modules resolve to their latest release.
 require (
 	github.com/Octophyn/graft {{.GraftVersion}}
 	github.com/Octophyn/graft/web {{.GraftVersion}}
+{{- if .DB}}
+	github.com/jackc/pgx/v5 {{.PgxVersion}}
+	modernc.org/sqlite {{.SQLiteVersion}}
+{{- end}}
+{{- if .GRPC}}
+	google.golang.org/protobuf {{.ProtobufVersion}}
+{{- end}}
 )
 {{- if .Replace}}
 
 replace (
-	github.com/Octophyn/graft => {{.Replace}}
-	github.com/Octophyn/graft/web => {{.Replace}}/web
+{{- range .ReplaceModules}}
+	github.com/Octophyn/graft{{if .}}/{{.}}{{end}} => {{$.Replace}}{{if .}}/{{.}}{{end}}
+{{- end}}
 )
 {{- end}}

@@ -41,8 +41,6 @@ func (f LinkSenderFunc) SendLink(ctx context.Context, address, link string, expi
 
 // OneTimeStore keeps single-use tokens by digest. Consume must be atomic: of two
 // concurrent calls for the same key only one gets ok=true.
-//
-// Experimental: see LinkSender.
 type OneTimeStore interface {
 	Put(ctx context.Context, key, address string, ttl time.Duration) error
 	Consume(ctx context.Context, key string) (address string, ok bool, err error)
@@ -54,16 +52,12 @@ type memOTP struct {
 }
 
 // MemoryOneTimeStore is an in-process OneTimeStore (single instance only).
-//
-// Experimental: see LinkSender.
 type MemoryOneTimeStore struct {
 	mu sync.Mutex
 	m  map[string]memOTP
 }
 
 // NewMemoryOneTimeStore returns an empty store.
-//
-// Experimental: see LinkSender.
 func NewMemoryOneTimeStore() *MemoryOneTimeStore { return &MemoryOneTimeStore{m: map[string]memOTP{}} }
 
 // Put implements OneTimeStore.

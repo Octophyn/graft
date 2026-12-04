@@ -122,6 +122,7 @@ func (a *basicAuthenticator) Authenticate(r *http.Request) (graft.Identity, bool
 // logins at scale prefer an identity provider and verify with JWKS.
 type Issuer struct {
 	secret   []byte
+	current  func() []byte // the secret in force, for an issuer that follows rotations
 	issuer   string
 	audience string
 	ttl      time.Duration
@@ -168,7 +169,11 @@ func (i *Issuer) Issue(subject string, roles, scopes []string, extra map[string]
 	}
 	enc := base64.RawURLEncoding
 	signing := enc.EncodeToString(header) + "." + enc.EncodeToString(payload)
-	m := hmac.New(sha256.New, i.secret)
+	key := i.secret
+	if i.current != nil {
+		key = i.current()
+	}
+	m := hmac.New(sha256.New, key)
 	m.Write([]byte(signing))
 	return signing + "." + enc.EncodeToString(m.Sum(nil)), expires, nil
 }

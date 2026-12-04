@@ -1,6 +1,6 @@
 module github.com/Octophyn/graft/messaging/kafka
 
-go 1.27.4
+go 1.27.0
 
 require (
 	github.com/Octophyn/graft v0.0.2

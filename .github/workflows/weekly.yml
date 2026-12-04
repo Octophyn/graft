@@ -1,5 +1,6 @@
-# Slower checks, weekly: fuzzing of the untrusted-input parsers and the
-# Autobahn WebSocket conformance suite (podman is on the Ubuntu runners).
+# Slower checks, weekly: fuzzing of the untrusted-input parsers, the timing
+# budgets, and the Autobahn WebSocket conformance suite (podman is on the
+# Ubuntu runners).
 name: weekly
 
 on:
@@ -20,7 +21,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          go-version: stable # the latest patched standard library
           cache-dependency-path: "**/go.sum"
       - run: make fuzz FUZZTIME=1m
       # A crash leaves the failing input under testdata/fuzz: keep it to reproduce locally.
@@ -31,6 +32,19 @@ jobs:
           path: "**/testdata/fuzz/**"
           if-no-files-found: ignore
 
+  perf:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable # the latest patched standard library
+          cache-dependency-path: "**/go.sum"
+      - run: make perf-check
+
   autobahn:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -40,6 +54,6 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: go.mod
+          go-version: stable # the latest patched standard library
           cache-dependency-path: "**/go.sum"
       - run: make autobahn

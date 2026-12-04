@@ -1,4 +1,4 @@
-go 1.27.4
+go 1.27.0
 
 use (
 	.
@@ -7,6 +7,7 @@ use (
 	./cache
 	./cache/redis
 	./db
+	./e2e
 	./httpclient
 	./integration
 	./jobs
@@ -18,12 +19,15 @@ use (
 	./resilience
 	./resilience/shed
 	./rpc
-	./e2e
+	./secrets/aws
+	./secrets/azure
+	./secrets/gcp
+	./secrets/vault
 	./security
+	./security/authserver
 	./security/oauth2
 	./security/passwordx
 	./security/webauthn
-	./security/authserver
 	./tenancy
 	./test
 	./web

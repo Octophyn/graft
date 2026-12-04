@@ -6,10 +6,14 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
+
+	"github.com/Octophyn/graft"
 )
 
 // The operator side of migrations: `GRAFT_TOOL="migrate <command>" ./app`, which
@@ -24,6 +28,7 @@ import (
 //	migrate check [--strict] [--json]
 //	migrate resolve V --applied|--rolled-back [--yes]
 //	migrate accept-schema [--yes]
+//	migrate redo [--yes]           roll back the newest migration and apply it again
 //
 // Add --datasource NAME (or "all") to act on a datasource declared with
 // WithDatasource instead of the default database. In the prod profiles the
@@ -40,7 +45,7 @@ type toolArgs struct {
 func parseToolArgs(args []string) (toolArgs, error) {
 	var t toolArgs
 	if len(args) == 0 {
-		return t, fmt.Errorf("migrate: missing command (up, down, status, check, resolve, accept-schema)")
+		return t, fmt.Errorf("migrate: missing command (up, down, redo, status, check, resolve, accept-schema)")
 	}
 	t.cmd = args[0]
 	for i := 1; i < len(args); i++ {
@@ -101,6 +106,9 @@ func (d *DB) prod() bool { return d.profile == "prod" || d.profile == "productio
 //
 // Internal: part of the protocol between the graft CLI and applications.
 func (d *DB) RunTool(ctx context.Context, name string, args []string, out io.Writer) (bool, error) {
+	if name == "db" {
+		return true, d.runDBTool(ctx, args, out)
+	}
 	if name != "migrate" {
 		return false, nil
 	}
@@ -185,6 +193,18 @@ func (d *DB) runMigrate(ctx context.Context, ds string, t toolArgs, out io.Write
 			return err
 		}
 		return d.toolDown(ctx, t, out)
+	case "redo":
+		if err := guard(); err != nil {
+			return err
+		}
+		down := t
+		down.pos, down.to = []string{"1"}, nil
+		if err := d.toolDown(ctx, down, out); err != nil {
+			return err
+		}
+		up := t
+		up.to = nil
+		return d.toolUp(ctx, up, out)
 	case "status":
 		sts, err := m.Status(ctx)
 		if err != nil {
@@ -254,7 +274,7 @@ func (d *DB) runMigrate(ctx context.Context, ds string, t toolArgs, out io.Write
 		fmt.Fprintln(out, "the live schema is now recorded as the expected one")
 		return nil
 	}
-	return fmt.Errorf("migrate: unknown command %q (up, down, status, check, resolve, accept-schema)", t.cmd)
+	return fmt.Errorf("migrate: unknown command %q (up, down, redo, status, check, resolve, accept-schema)", t.cmd)
 }
 
 func (d *DB) toolUp(ctx context.Context, t toolArgs, out io.Writer) error {
@@ -431,4 +451,304 @@ func (d *DB) migrationInfo(ctx context.Context, name string) migrationsInfo {
 	info.SchemaDrift = append(info.SchemaDrift, rep.SchemaDrift...)
 	info.Migrations = statusJSON(rep.Migrations)
 	return info
+}
+
+// The "db" operator commands, through the application binary (graft db ...,
+// or GRAFT_TOOL="db ..." ./app):
+//
+//	db seed <file.sql>... --yes   run each file in a transaction of its own
+//	db schema [--json]            the live schema, as the drift check sees it
+//	db dsn                        the driver and DSN (for graft db shell)
+//	db query <sql> [--limit N] [--json] [--yes]
+//	                              run one statement; anything but a read needs --yes
+const dbToolUsage = "db seed <file.sql>... --yes | db schema [--json] | db dsn | db query <sql> [--limit N] [--json] [--yes]"
+
+func (d *DB) runDBTool(ctx context.Context, args []string, out io.Writer) error {
+	if len(args) == 0 {
+		return fmt.Errorf("usage: %s", dbToolUsage)
+	}
+	if args[0] == "query" {
+		return d.toolQuery(ctx, args[1:], out)
+	}
+	var files []string
+	yes, asJSON := false, false
+	for _, a := range args[1:] {
+		switch a {
+		case "--yes":
+			yes = true
+		case "--json":
+			asJSON = true
+		default:
+			if strings.HasPrefix(a, "--") {
+				return fmt.Errorf("unknown flag %s; usage: %s", a, dbToolUsage)
+			}
+			files = append(files, a)
+		}
+	}
+	switch args[0] {
+	case "dsn":
+		dsn := d.cfg.DSN
+		if d.rotator != nil {
+			dsn = d.rotator.current()
+		}
+		fmt.Fprintf(out, "%s\n%s\n", d.cfg.Driver, dsn)
+		return nil
+	case "schema":
+		in := d.migrator.introspector()
+		if in == nil {
+			return fmt.Errorf("the %s dialect does not describe its schema", d.dialect.Name())
+		}
+		objs, err := in.SchemaObjects(ctx, d.pool)
+		if err != nil {
+			return err
+		}
+		if asJSON {
+			return writeJSON(out, objs)
+		}
+		names := make([]string, 0, len(objs))
+		for n := range objs {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		for _, n := range names {
+			def := strings.TrimPrefix(objs[n], n+"|") // the introspection keeps the name in front of the definition
+			fmt.Fprintf(out, "%s\n  %s\n", n, strings.ReplaceAll(def, "\n", "\n  "))
+		}
+		return nil
+	case "seed":
+		if !yes {
+			return fmt.Errorf("db seed writes to the %s database (profile %q): add --yes to confirm", d.dialect.Name(), d.profile)
+		}
+		if len(files) == 0 {
+			return fmt.Errorf("db seed needs at least one .sql file")
+		}
+		for _, f := range files {
+			body, err := os.ReadFile(f)
+			if err != nil {
+				return err
+			}
+			if err := d.Tx(ctx, func(ctx context.Context) error {
+				_, err := d.Exec(ctx, string(body))
+				return err
+			}); err != nil {
+				return fmt.Errorf("%s: %w (several statements in one file need multiStatements=true on MySQL)", f, err)
+			}
+			fmt.Fprintf(out, "seeded %s\n", f)
+		}
+		return nil
+	}
+	return fmt.Errorf("unknown db command %q; usage: %s", args[0], dbToolUsage)
+}
+
+// RunTool implements graft.ToolRunner for database-per-tenant: the
+// "tenants" operator commands, through the application binary (graft
+// tenants ..., or GRAFT_TOOL="tenants ..." ./app):
+//
+//	tenants migrate <id>... --yes   apply pending migrations to each tenant's database
+//	tenants status <id>...          each tenant's migration status
+//
+// The databases themselves are provisioned outside (CREATE DATABASE).
+//
+// Internal: part of the protocol between the graft CLI and applications.
+func (t *TenantDBs) RunTool(ctx context.Context, name string, args []string, out io.Writer) (bool, error) {
+	if name != "tenants" {
+		return false, nil
+	}
+	const usage = "tenants migrate <id>... --yes | tenants status <id>..."
+	if len(args) == 0 || (args[0] != "migrate" && args[0] != "status") {
+		return true, fmt.Errorf("usage: %s", usage)
+	}
+	var ids []string
+	yes := false
+	for _, a := range args[1:] {
+		if a == "--yes" {
+			yes = true
+			continue
+		}
+		if strings.HasPrefix(a, "--") {
+			return true, fmt.Errorf("unknown flag %s; usage: %s", a, usage)
+		}
+		ids = append(ids, a)
+	}
+	if len(ids) == 0 {
+		return true, fmt.Errorf("tenants %s needs at least one tenant id", args[0])
+	}
+	if args[0] == "migrate" && !yes {
+		return true, fmt.Errorf("tenants migrate changes %d database(s): add --yes to confirm", len(ids))
+	}
+	var errs []error
+	for _, id := range ids {
+		fmt.Fprintf(out, "== tenant %s\n", id)
+		if err := t.toolTenant(ctx, id, args[0], out); err != nil {
+			fmt.Fprintf(out, "error: %v\n", err)
+			errs = append(errs, fmt.Errorf("tenant %s: %w", id, err))
+		}
+	}
+	return true, joinErrs(errs)
+}
+
+func (t *TenantDBs) toolTenant(ctx context.Context, id, cmd string, out io.Writer) error {
+	if !tenantID.MatchString(id) {
+		return fmt.Errorf("%q is not a valid tenant id", id)
+	}
+	cfg := t.cfg
+	cfg.DSN = strings.ReplaceAll(cfg.DSN, "{tenant}", id)
+	cfg.Migrate = "off" // the command decides what runs
+	conn, err := connectorFor(t.connector, ConnectInput{Datasource: "tenant", Tenant: id, Config: cfg})
+	if err != nil {
+		return err
+	}
+	d, err := openDB(cfg, t.log.With("tenant", id), t.profile, t.migrations, conn)
+	if err != nil {
+		return err
+	}
+	defer d.Stop(context.WithoutCancel(ctx))
+	if err := d.Start(graft.Untraced(ctx)); err != nil {
+		return err
+	}
+	if cmd == "migrate" {
+		return d.toolUp(ctx, toolArgs{cmd: "up"}, out)
+	}
+	sts, err := d.migrator.Status(ctx)
+	if err != nil {
+		return err
+	}
+	printStatus(out, sts)
+	return nil
+}
+
+// readOnlyStatement reports whether a statement only reads, by its first
+// keyword. A read still runs in a transaction that is rolled back, which
+// also undoes a data-modifying CTE (WITH ... DELETE) where the database
+// supports it.
+func readOnlyStatement(q string) bool {
+	f := strings.Fields(strings.ToUpper(q))
+	if len(f) == 0 {
+		return false
+	}
+	switch strings.TrimLeft(f[0], "(") {
+	case "SELECT", "WITH", "SHOW", "EXPLAIN", "DESCRIBE", "DESC", "VALUES", "TABLE", "PRAGMA":
+		return true
+	}
+	return false
+}
+
+// toolQuery is db query: one statement, its rows as a table (or JSON).
+func (d *DB) toolQuery(ctx context.Context, args []string, out io.Writer) error {
+	limit, yes, asJSON := 100, false, false
+	var words []string
+	for i := 0; i < len(args); i++ {
+		switch a := args[i]; a {
+		case "--yes":
+			yes = true
+		case "--json":
+			asJSON = true
+		case "--limit":
+			if i+1 >= len(args) {
+				return fmt.Errorf("--limit needs a value")
+			}
+			i++
+			n, err := strconv.Atoi(args[i])
+			if err != nil || n < 1 {
+				return fmt.Errorf("--limit wants a positive number")
+			}
+			limit = n
+		default:
+			words = append(words, a)
+		}
+	}
+	q := strings.TrimSuffix(strings.TrimSpace(strings.Join(words, " ")), ";")
+	if q == "" {
+		return fmt.Errorf("usage: db query <sql> [--limit N] [--json] [--yes]")
+	}
+	read := readOnlyStatement(q)
+	if !read && !yes {
+		return fmt.Errorf("db query changes the %s database (profile %q): add --yes to confirm", d.dialect.Name(), d.profile)
+	}
+	tx, err := d.pool.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck // after Commit it is a no-op
+	if !read {
+		res, err := tx.ExecContext(ctx, q)
+		if err != nil {
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		fmt.Fprintf(out, "%d row(s) affected\n", n)
+		return nil
+	}
+	rows, err := tx.QueryContext(ctx, q)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	cols, err := rows.Columns()
+	if err != nil {
+		return err
+	}
+	var all [][]any
+	more := false
+	for rows.Next() {
+		if len(all) == limit {
+			more = true
+			break
+		}
+		vals := make([]any, len(cols))
+		ptrs := make([]any, len(cols))
+		for i := range vals {
+			ptrs[i] = &vals[i]
+		}
+		if err := rows.Scan(ptrs...); err != nil {
+			return err
+		}
+		for i, v := range vals {
+			if b, ok := v.([]byte); ok {
+				vals[i] = string(b)
+			}
+		}
+		all = append(all, vals)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if asJSON {
+		objs := make([]map[string]any, len(all))
+		for i, r := range all {
+			objs[i] = map[string]any{}
+			for j, c := range cols {
+				objs[i][c] = r[j]
+			}
+		}
+		return writeJSON(out, objs)
+	}
+	tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(tw, strings.Join(cols, "\t"))
+	for _, r := range all {
+		cells := make([]string, len(r))
+		for i, v := range r {
+			switch t := v.(type) {
+			case nil:
+				cells[i] = "NULL"
+			case time.Time:
+				cells[i] = t.Format(time.RFC3339Nano)
+			default:
+				cells[i] = strings.Join(strings.Fields(fmt.Sprint(t)), " ")
+			}
+		}
+		fmt.Fprintln(tw, strings.Join(cells, "\t"))
+	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	if more {
+		fmt.Fprintf(out, "(first %d rows; --limit N for more)\n", limit)
+	} else {
+		fmt.Fprintf(out, "(%d row(s))\n", len(all))
+	}
+	return nil
 }

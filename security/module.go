@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Octophyn/graft"
+	"github.com/Octophyn/graft/config"
 	"github.com/Octophyn/graft/web"
 )
 
@@ -101,8 +102,13 @@ func WithHTTPClient(c *http.Client) ModuleOption { return func(o *moduleOpts) { 
 func Module(opts ...ModuleOption) graft.Module {
 	return graft.NewModule("security",
 		graft.ProvideConfig[Config]("security"),
-		graft.Provide(func(cfg Config, log *slog.Logger, router *web.Router) (*Security, error) {
-			return New(cfg, log, router, opts...)
+		graft.Provide(func(cfg Config, raw *config.Config, log *slog.Logger, router *web.Router) (*Security, error) {
+			s, err := New(cfg, log, router, opts...)
+			if err != nil {
+				return nil, err
+			}
+			s.followRotation(raw)
+			return s, nil
 		}),
 		// *Sessions is injectable when security.session.enabled is on.
 		graft.When(graft.Property("security.session.enabled", "true"),
@@ -121,6 +127,7 @@ type Security struct {
 
 	sessions *Sessions
 	remember *RememberMe
+	hmac     *hmacKeys // jwt.secret, when HMAC tokens are configured
 }
 
 // RememberMe returns the remember-me manager, or nil when security.remember_me.enabled
@@ -151,6 +158,7 @@ func New(cfg Config, log *slog.Logger, router *web.Router, opts ...ModuleOption)
 		return nil, err
 	} else if v != nil {
 		s.jwks = jwks
+		s.hmac, _ = v.keys.(*hmacKeys)
 		chain = append(chain, source{name: "jwt", grants: o.jwtGrants,
 			auth: &jwtAuthenticator{v: v, rolesClaim: cfg.JWT.RolesClaim, scopesClaim: cfg.JWT.ScopesClaim}})
 	}
@@ -229,7 +237,7 @@ func buildVerifier(cfg Config, client *http.Client) (*jwtVerifier, *jwksSource, 
 	var jwks *jwksSource
 	switch {
 	case hasSecret:
-		v.keys = staticKey{secret: []byte(j.Secret)}
+		v.keys = &hmacKeys{cur: []byte(j.Secret), now: time.Now}
 		for _, a := range []string{"HS256", "HS384", "HS512"} {
 			v.algs[a] = true
 		}
@@ -299,7 +307,31 @@ func (s *Security) Issuer(ttl time.Duration) (*Issuer, error) {
 	if len(s.cfg.JWT.Audience) > 0 {
 		aud = s.cfg.JWT.Audience[0]
 	}
-	return NewIssuer(s.cfg.JWT.Secret, s.cfg.JWT.Issuer, aud, ttl)
+	iss, err := NewIssuer(s.cfg.JWT.Secret, s.cfg.JWT.Issuer, aud, ttl)
+	if err == nil && s.hmac != nil {
+		iss.current = s.hmac.current // signs with the secret in force, also after a rotation
+	}
+	return iss, err
+}
+
+// followRotation switches to a rotated jwt.secret (a secret reference whose
+// value changed), accepting the previous one for the rotation grace.
+func (s *Security) followRotation(raw *config.Config) {
+	if s.hmac == nil || raw == nil {
+		return
+	}
+	raw.OnSecretRotation(func(r config.SecretRotation) {
+		cfg, err := config.Bind[Config](raw, "security")
+		if err != nil {
+			s.log.Error("security: rotated settings rejected; keeping the current JWT secret", "error", err)
+			return
+		}
+		if cfg.JWT.Secret == "" || cfg.JWT.Secret == string(s.hmac.current()) {
+			return
+		}
+		s.hmac.rotate([]byte(cfg.JWT.Secret), r.Grace)
+		s.log.Info("security: JWT secret rotated; tokens signed with the previous one are accepted until the grace ends", "grace", r.Grace)
+	})
 }
 
 // InvalidateGrants drops the cached grants of one caller, for when their roles

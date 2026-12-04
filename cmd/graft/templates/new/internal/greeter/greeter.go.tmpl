@@ -1,0 +1,38 @@
+// Package greeter is a sample gRPC service. Methods are declared in Go, typed
+// by protobuf messages; this one uses the well-known wrapper types, so no
+// .proto file or code generator is needed to start. Clients can list and call
+// it with grpcurl, since reflection is on in dev.
+package greeter
+
+import (
+	"context"
+
+	"google.golang.org/protobuf/types/known/wrapperspb"
+
+	"github.com/Octophyn/graft"
+	"github.com/Octophyn/graft/errs"
+	"github.com/Octophyn/graft/rpc"
+)
+
+// ErrEmptyName is a typed failure: the client receives INVALID_ARGUMENT with
+// the stable code EMPTY_NAME in the status details.
+var ErrEmptyName = errs.BadRequest("EMPTY_NAME", "name must not be empty")
+
+func Module() graft.Module {
+	return graft.NewModule("greeter",
+		graft.Invoke(func(s *rpc.Server) {
+			svc := s.Service("{{.Name}}.v1.Greeter")
+			rpc.Unary(svc, "Greet", rpc.Method[*wrapperspb.StringValue, *wrapperspb.StringValue]{
+				Summary: "Greet someone",
+				Public:  true, // open to everyone, even when a security module denies by default
+				Fails:   []*errs.Error{ErrEmptyName},
+				Run: func(_ context.Context, in *wrapperspb.StringValue) (*wrapperspb.StringValue, error) {
+					if in.GetValue() == "" {
+						return nil, ErrEmptyName
+					}
+					return wrapperspb.String("hello, " + in.GetValue()), nil
+				},
+			})
+		}),
+	)
+}

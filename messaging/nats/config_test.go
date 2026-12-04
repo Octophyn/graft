@@ -1,10 +1,14 @@
 package nats
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/Octophyn/graft/config"
 )
 
 func TestConnectOptionsFromConfig(t *testing.T) {
@@ -40,5 +44,28 @@ func TestConnectOptionsFromConfig(t *testing.T) {
 		case len(opts) != tc.n:
 			t.Errorf("%+v: %d options, want %d", tc.cfg, len(opts), tc.n)
 		}
+	}
+}
+
+func TestPingSettings(t *testing.T) {
+	o, err := OptionsFromSection(config.FromMap(map[string]any{"messaging": map[string]any{"nats": map[string]any{"url": "nats://x:4222"}}}), "messaging.nats")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.PingInterval != 20*time.Second || o.MaxPingsOut != 3 {
+		t.Fatalf("defaults: %v %d", o.PingInterval, o.MaxPingsOut)
+	}
+	o, err = OptionsFromSection(config.FromMap(map[string]any{"messaging": map[string]any{"nats": map[string]any{
+		"url": "nats://x:4222", "ping_interval": "5s", "max_pings_out": 2}}}), "messaging.nats")
+	if err != nil || o.PingInterval != 5*time.Second || o.MaxPingsOut != 2 {
+		t.Fatalf("configured: %v %d %v", o.PingInterval, o.MaxPingsOut, err)
+	}
+	b, err := New(Options{URL: startServer(t).ClientURL(), Memory: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close(context.Background())
+	if b.nc.Opts.PingInterval != 20*time.Second || b.nc.Opts.MaxPingsOut != 3 {
+		t.Fatalf("connection: %v %d", b.nc.Opts.PingInterval, b.nc.Opts.MaxPingsOut)
 	}
 }

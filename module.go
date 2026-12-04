@@ -26,6 +26,8 @@ type moduleSpec struct {
 	onStop   []func(context.Context) error
 
 	conditionals []conditional
+
+	secretSources []secretSourceSpec
 }
 
 type providerSpec struct {

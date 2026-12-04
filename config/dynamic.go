@@ -159,11 +159,18 @@ func (c *Config) Reload() error {
 	if c.shared == nil {
 		return nil
 	}
+	return c.reloadWith(c.shared.reload)
+}
+
+// reloadWith installs new values with swap (re-read files, rotated secrets),
+// rebinds every Dynamic against them and commits, or puts the previous values
+// back if any fails.
+func (c *Config) reloadWith(swap func() (rollback func(), err error)) error {
 	c.shared.reloading.Lock()
 	defer c.shared.reloading.Unlock()
 	rollback := func() {}
-	if c.shared.reload != nil {
-		rb, err := c.shared.reload()
+	if swap != nil {
+		rb, err := swap()
 		if err != nil {
 			return fmt.Errorf("config: reload failed, nothing changed: %w", err)
 		}
