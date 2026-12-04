@@ -1,4 +1,4 @@
-github.com/Octophyn/graft v0.0.2 h1:8lvzyzpBYkG2mji2T99pzivwinvQ0I0jhZw4nZpfq34=
-github.com/Octophyn/graft v0.0.2/go.mod h1:BKdCT2rgHkAC1Ytq6R9zVmMrRgCCYz3+7viYVcOogb0=
+github.com/Octophyn/graft v0.1.0 h1:bWdCecEd06LeVPfQnP0oyVTiM9UREAnnsDon/FPqpvs=
+github.com/Octophyn/graft v0.1.0/go.mod h1:gdKP3LmDqbdfEiOZOb6GYPZ1TaWakqrBfxJuCJmnSug=
 go.yaml.in/yaml/v3 v3.0.6 h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=
 go.yaml.in/yaml/v3 v3.0.6/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
