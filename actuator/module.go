@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Octophyn/graft"
+	"github.com/Octophyn/graft/config"
 	"github.com/Octophyn/graft/web"
 )
 
@@ -40,13 +41,27 @@ type Management struct {
 	started   time.Time
 	server    *web.Server // nil when served on the main server
 	dev       *devTools   // nil unless the dev tools are on
+	tokens    *tokenKeys  // actuator.token, nil when none is set
 }
 
 // newManagement wires the endpoints onto the main router, or onto a private
 // router served on its own port.
-func newManagement(cfg Config, info graft.Info, app *graft.App, log *slog.Logger, router *web.Router, m *Metrics, h *Health) (*Management, error) {
+func newManagement(cfg Config, raw *config.Config, info graft.Info, app *graft.App, log *slog.Logger, router *web.Router, m *Metrics, h *Health) (*Management, error) {
 	mg := &Management{cfg: cfg, info: info, app: app, log: log, router: router, metrics: m, health: h,
 		started: time.Now()}
+	if cfg.Token != "" {
+		mg.tokens = newTokenKeys(cfg.Token)
+		raw.OnSecretRotation(func(r config.SecretRotation) {
+			c, err := config.Bind[Config](raw, "actuator")
+			if err != nil || c.Token == "" {
+				log.Error("actuator: rotated settings rejected; keeping the current token", "error", err)
+				return
+			}
+			if mg.tokens.rotate(c.Token, r.Grace) {
+				log.Info("actuator: token rotated; the previous one is accepted until the grace ends", "grace", r.Grace)
+			}
+		})
+	}
 	switch cfg.Sensitive {
 	case "on":
 		mg.sensitive = true

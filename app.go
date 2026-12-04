@@ -82,6 +82,7 @@ type App struct {
 	cfgDefaults     []map[string]any
 	cfgOverrides    []map[string]any
 	configDir       string
+	secretRefresh   time.Duration // secrets.refresh_interval
 	args            []string
 	cfg             *config.Config
 	logLevel        *slog.LevelVar
@@ -183,6 +184,9 @@ func New(opts ...Option) (*App, error) {
 		a.log = NewLogger(os.Stderr, a.info.Profile, a.logLevel)
 	}
 	a.log = slog.New(newFanout(a.log.Handler(), &a.sinks)).With("app", a.info.Name)
+	if err := a.installSecretSources(); err != nil {
+		return nil, err
+	}
 
 	c := di.New()
 	a.container = c
@@ -226,6 +230,9 @@ func New(opts ...Option) (*App, error) {
 		}
 	}
 	a.buildSteps()
+	if len(a.cfg.SecretRefs()) > 0 {
+		a.steps = append(a.steps, a.secretsStep())
+	}
 	return a, nil
 }
 

@@ -8,6 +8,7 @@ import (
 	"net/http/pprof"
 	"runtime/debug"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Octophyn/graft"
@@ -34,15 +35,59 @@ import (
 
 var errUnauthenticated = errs.Unauthorized("UNAUTHENTICATED", "a valid bearer token is required")
 
-func tokenAuth(token string) web.Middleware {
-	want := sha256.Sum256([]byte(token))
+// tokenKeys is actuator.token. A rotation (a secret reference whose value
+// changed) replaces it; the previous token is accepted until the rotation
+// grace ends, so a scraper still using it is not cut off mid-rotation.
+type tokenKeys struct {
+	mu    sync.RWMutex
+	cur   [32]byte
+	prev  *[32]byte
+	until time.Time
+	now   func() time.Time
+}
+
+func newTokenKeys(token string) *tokenKeys {
+	return &tokenKeys{cur: sha256.Sum256([]byte(token)), now: time.Now}
+}
+
+// valid compares digests: ConstantTimeCompare returns early for inputs of
+// different lengths, which would tell a caller how long the token is. Both
+// are always compared, so the timing does not tell which one matched.
+func (k *tokenKeys) valid(got string) bool {
+	sum := sha256.Sum256([]byte(got))
+	k.mu.RLock()
+	defer k.mu.RUnlock()
+	ok := subtle.ConstantTimeCompare(sum[:], k.cur[:])
+	if k.prev != nil {
+		ok |= subtle.ConstantTimeCompare(sum[:], k.prev[:]) & boolInt(k.now().Before(k.until))
+	}
+	return ok == 1
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func (k *tokenKeys) rotate(token string, grace time.Duration) bool {
+	sum := sha256.Sum256([]byte(token))
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if sum == k.cur {
+		return false
+	}
+	prev := k.cur
+	k.prev, k.cur, k.until = &prev, sum, k.now().Add(grace)
+	return true
+}
+
+func tokenAuth(keys *tokenKeys) web.Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-			// Compare digests: ConstantTimeCompare returns early for inputs of different
-			// lengths, which would tell a caller how long the token is.
-			sum := sha256.Sum256([]byte(got))
-			if !ok || subtle.ConstantTimeCompare(sum[:], want[:]) != 1 {
+			if !ok || !keys.valid(got) {
 				w.Header().Set("WWW-Authenticate", `Bearer realm="graft-management"`)
 				web.WriteError(w, r, errUnauthenticated)
 				return
@@ -206,8 +251,8 @@ func (m *Management) mount(r *web.Router) {
 		return
 	}
 	var mw []web.Middleware
-	if m.cfg.Token != "" {
-		mw = append(mw, tokenAuth(m.cfg.Token))
+	if m.tokens != nil {
+		mw = append(mw, tokenAuth(m.tokens))
 	}
 
 	web.Get(r, "/_graft/info", web.Endpoint[web.Empty, InfoResponse]{

@@ -10,9 +10,22 @@
 github.com/Octophyn/graft	App.AddLogHandler	experimental	new; it may change in a minor release until it has been used for a while.
 github.com/Octophyn/graft	Describer	experimental	the protocol between the graft CLI and applications.
 github.com/Octophyn/graft	Report	experimental	the protocol between the graft CLI and applications.
+github.com/Octophyn/graft	SecretSource	experimental	the secret-source API may change in a minor release.
 github.com/Octophyn/graft	ToolRunner	experimental	the protocol between the graft CLI and applications.
 github.com/Octophyn/graft/actuator	RequestEntry	experimental	dev tools data; the shape may change.
 github.com/Octophyn/graft/actuator	SpanEntry	experimental	dev tools data; the shape may change.
+github.com/Octophyn/graft/config	Config.ConfigureSecrets	experimental	the secret-source API may change in a minor release.
+github.com/Octophyn/graft/config	Config.OnSecretRotation	experimental	the secret-source API may change in a minor release.
+github.com/Octophyn/graft/config	Config.RefreshSecrets	experimental	the secret-source API may change in a minor release.
+github.com/Octophyn/graft/config	Config.SecretRefs	experimental	the secret-source API may change in a minor release.
+github.com/Octophyn/graft/config	Config.SecretSettingsInUse	experimental	the secret-source API may change in a minor release.
+github.com/Octophyn/graft/config	Config.SetSecretSource	experimental	the secret-source API may change in a minor release.
+github.com/Octophyn/graft/config	PermanentSecretError	experimental	the secret-source API may change in a minor release.
+github.com/Octophyn/graft/config	SecretRotation	experimental	the secret-source API may change in a minor release.
+github.com/Octophyn/graft/config	SecretSettings	experimental	the secret-source API may change in a minor release.
+github.com/Octophyn/graft/config	SecretSource	experimental	the secret-source API may change in a minor release.
+github.com/Octophyn/graft/config	SecretSourceFunc	experimental	the secret-source API may change in a minor release.
+github.com/Octophyn/graft/config	SecretValue	experimental	the secret-source API may change in a minor release.
 github.com/Octophyn/graft/db	DB.MigrationReports	internal	part of the protocol between the actuator and this module.
 github.com/Octophyn/graft/db	DB.RunTool	internal	part of the protocol between the graft CLI and applications.
 github.com/Octophyn/graft/db	DatasourceSet	internal	exported so the module can inject it into NewDatasources.

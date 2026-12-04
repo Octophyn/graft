@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 )
@@ -11,17 +12,25 @@ import (
 const configUsage = `graft config validate [pkg] [--profile p]
 graft config show [pkg] [--profile p] [--prefix section] [--json]
 graft config explain <key> [pkg] [--profile p]
+graft config secrets [--profile p] [--dir d]
   The application's configuration as the given profile (default: the
   application's, prod) binds it, without starting anything. validate exits
   non-zero if any section fails to bind or validate, or a ${VAR} placeholder is
-  unresolved. show lists every key, its value (secrets masked) and the source
-  that set it; explain shows one key.`
+  unresolved; secret references (${awssm://...}, ${vault://...}) are fetched,
+  so it needs the identity the application has in that environment. show lists
+  every key, its value (secrets masked) and the source that set it; explain
+  shows one key. secrets lists the secret references of a profile's files
+  without fetching anything (--dir: the configuration directory, default
+  $GRAFT_CONFIG_DIR, else config/ if it exists, else .).`
 
 func cmdConfig(args []string) error {
 	if len(args) == 0 {
 		return fmt.Errorf("%s", configUsage)
 	}
 	sub, rest := args[0], args[1:]
+	if sub == "secrets" {
+		return configSecrets(rest)
+	}
 	asJSON := hasBool(rest, "json")
 	rest = stripBool(rest, "json")
 	pos, flags, err := parseArgs(rest, "profile", "prefix")
@@ -84,6 +93,85 @@ func cmdConfig(args []string) error {
 		fmt.Printf("  %-*s  %-30s  %s\n", w, e.Key, e.Value, e.Source)
 	}
 	return nil
+}
+
+// configSecrets lists the secret references in a profile's configuration
+// files, read as files: nothing is built or fetched.
+func configSecrets(args []string) error {
+	pos, flags, err := parseArgs(args, "profile", "dir")
+	if err != nil || len(pos) > 0 {
+		return fmt.Errorf("usage: graft config secrets [--profile p] [--dir d]")
+	}
+	profile := flags["profile"]
+	if profile == "" {
+		profile = "prod"
+	}
+	dir := flags["dir"]
+	if dir == "" {
+		dir = os.Getenv("GRAFT_CONFIG_DIR")
+	}
+	if dir == "" {
+		dir = "."
+		if st, err := os.Stat("config"); err == nil && st.IsDir() {
+			dir = "config"
+		}
+	}
+	type ref struct{ key, file, ref string }
+	var refs []ref
+	for _, f := range []string{"config.yaml", "config-" + profile + ".yaml"} {
+		for key, v := range readFlatYAML(filepath.Join(dir, f)) {
+			s, ok := v.(string)
+			if !ok {
+				continue
+			}
+			for _, r := range secretRefsIn(s) {
+				refs = append(refs, ref{key, f, r})
+			}
+		}
+	}
+	if len(refs) == 0 {
+		fmt.Printf("no secret references in %s (profile %s)\n", dir, profile)
+		return nil
+	}
+	sort.Slice(refs, func(i, j int) bool {
+		if refs[i].key != refs[j].key {
+			return refs[i].key < refs[j].key
+		}
+		return refs[i].file > refs[j].file // the profile's file wins: list it first
+	})
+	w := 3
+	for _, r := range refs {
+		w = max(w, len(r.key))
+	}
+	fmt.Printf("%-*s  %-22s  %s\n", w, "KEY", "FILE", "REFERENCE")
+	for _, r := range refs {
+		fmt.Printf("%-*s  %-22s  %s\n", w, r.key, r.file, r.ref)
+	}
+	return nil
+}
+
+// secretRefsIn returns the ${scheme://...} references in a value.
+func secretRefsIn(s string) []string {
+	var out []string
+	for {
+		i := strings.Index(s, "${")
+		if i < 0 {
+			return out
+		}
+		if i > 0 && s[i-1] == '$' { // $${ is an escape
+			s = s[i+2:]
+			continue
+		}
+		end := strings.IndexByte(s[i:], '}')
+		if end < 0 {
+			return out
+		}
+		body := s[i+2 : i+end]
+		if scheme, rest, ok := strings.Cut(body, "://"); ok && rest != "" && scheme != "" && scheme == strings.ToLower(scheme) && !strings.ContainsAny(scheme, " _") {
+			out = append(out, body)
+		}
+		s = s[i+end+1:]
+	}
 }
 
 const routesUsage = `graft routes [pkg] [--profile dev] [--json]

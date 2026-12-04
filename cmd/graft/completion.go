@@ -13,7 +13,7 @@ var commandTree = map[string][]string{
 	"lint": nil, "vuln": nil, "routes": nil, "health": nil, "version": nil, "doctor": nil,
 	"generate": nil, "dev": nil, "upgrade": nil, "tool": nil, "ops": nil, "help": nil,
 	"console": nil, "call": nil, "sbom": nil,
-	"config":     {"validate", "show", "explain"},
+	"config":     {"validate", "show", "explain", "secrets"},
 	"docs":       {"diff", "account"},
 	"api":        {"snapshot", "check", "diff", "unpromised", "lint"},
 	"migrate":    {"new", "lint", "up", "down", "redo", "status", "check", "resolve", "accept-schema", "help"},

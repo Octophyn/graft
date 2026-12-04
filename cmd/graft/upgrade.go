@@ -94,6 +94,7 @@ var preV1 = map[string]string{
 	graftPath + "/httpclient": "httpclient",
 	graftPath + "/resilience": "resilience",
 	graftPath + "/rpc":        "rpc",
+	graftPath + "/secrets":    "secrets",
 	graftPath + "/tenancy":    "tenancy",
 	// Nested modules of the v1 security module: their own go.mod, not its promise.
 	graftPath + "/security/authserver": "security/authserver",

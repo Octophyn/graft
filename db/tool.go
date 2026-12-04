@@ -487,7 +487,11 @@ func (d *DB) runDBTool(ctx context.Context, args []string, out io.Writer) error 
 	}
 	switch args[0] {
 	case "dsn":
-		fmt.Fprintf(out, "%s\n%s\n", d.cfg.Driver, d.cfg.DSN)
+		dsn := d.cfg.DSN
+		if d.rotator != nil {
+			dsn = d.rotator.current()
+		}
+		fmt.Fprintf(out, "%s\n%s\n", d.cfg.Driver, dsn)
 		return nil
 	case "schema":
 		in := d.migrator.introspector()

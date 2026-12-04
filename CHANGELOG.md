@@ -11,6 +11,33 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **Secrets from secret managers** (new pre-1.0 modules `secrets/aws`,
+  `secrets/gcp`, `secrets/azure`, `secrets/vault`; core). A configuration value
+  can reference a secret instead of holding it: `${awssm://prod/db#password}`
+  (AWS Secrets Manager), `${gcpsm://shop-jwt}` (GCP Secret Manager),
+  `${azkv://shop-vault/db}` (Azure Key Vault), `${vault://secret/data/shop#key}`
+  (HashiCorp Vault: KV v1/v2 and dynamic credentials; token, AppRole,
+  Kubernetes and JWT logins), and the built-in `${file:///run/secrets/x}`.
+  Each provider authenticates with the platform's identity (IAM role, workload
+  identity, managed identity, Vault login); credentials are never configuration
+  values. A secret is fetched once, retried at startup, and a secret that
+  cannot be fetched stops startup: it never falls back to a lower layer's value.
+  Values from secrets are always masked. Secrets are fetched again every
+  `secrets.refresh_interval` (5m), leases at two thirds of their life, and a
+  changed value is applied like a reload, all or nothing, without a restart:
+  the database opens new connections with rotated credentials (and closes its
+  idle ones), and a rotated JWT secret or actuator token is switched to while
+  the previous one stays accepted for `secrets.rotation_grace` (5m); issuers
+  from `Security.Issuer` sign with the current secret. New core API, all
+  Experimental: `graft.SecretSource`, `config.SecretSource`, `SecretValue`,
+  `SecretSourceFunc`, `SecretSettings`, `SecretRotation`, `PermanentSecretError`,
+  `Config.SetSecretSource`, `ConfigureSecrets`, `RefreshSecrets`,
+  `OnSecretRotation`, `SecretRefs`, `SecretSettingsInUse`. `graft config secrets`
+  lists a profile's references without fetching them.
+- **Configuration (behaviour):** `${scheme://...}` in a configuration file is
+  now a secret reference. Before, `${vault://x}` meant "the environment
+  variable `vault`, default `//x`"; `${NAME:default}` is otherwise unchanged.
+
 - **`graft new` (fix):** the project's `go.mod` requires the database drivers
   (pgx, SQLite) and, for the gRPC templates, protobuf at the versions Graft is
   tested with. Before, `go mod tidy` looked up their latest releases over the

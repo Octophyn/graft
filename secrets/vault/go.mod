@@ -1,0 +1,7 @@
+module github.com/Octophyn/graft/secrets/vault
+
+go 1.27.0
+
+require github.com/Octophyn/graft v0.0.2
+
+require go.yaml.in/yaml/v3 v3.0.6 // indirect

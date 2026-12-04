@@ -182,6 +182,7 @@ func NewDatasources(raw *config.Config, log *slog.Logger, info graft.Info, def *
 			ds.closeAll()
 			return nil, fmt.Errorf("db: datasource %q: %w", name, err)
 		}
+		d.followRotation(raw, func() (Config, error) { return config.Bind[Config](src, section) })
 		ds.dbs[name] = d
 	}
 	return ds, nil

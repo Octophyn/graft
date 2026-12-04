@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Real backing services for the integration tests, run with podman.
 #
-#   scripts/services.sh up      # start postgres, mysql, redis (+ cluster, sentinel), kafka, nats (+ a TLS nats), otel collector, keycloak, envoy, toxiproxy
+#   scripts/services.sh up      # start postgres, mysql, redis (+ cluster, sentinel), kafka, nats (+ a TLS nats), otel collector, keycloak, envoy, toxiproxy, vault, moto
 #   scripts/services.sh down    # stop and remove them
 #   scripts/services.sh env     # print the GRAFT_IT_* variables the tests read
 #   scripts/services.sh status
@@ -19,6 +19,11 @@
 # JetStream cluster run on the graft-it network, for tests that kill a node.
 # The Sentinel master has a replica, so killing the master fails over to it.
 # Envoy (host network) proxies gRPC to a port where a test starts its server.
+# Vault (host network, development mode: in memory, plain HTTP on the loopback,
+# a throwaway root token) serves the secrets/vault tests: KV, AppRole logins,
+# and dynamic Postgres credentials (it reaches the test Postgres on the host).
+# Moto (an open-source AWS emulator) serves the secrets/aws tests with
+# Secrets Manager; any credentials are accepted.
 # Toxiproxy (host network) is the chaos proxy: a test creates a proxy in front
 # of a service through its API, then adds latency, stalls, resets or a
 # bandwidth limit to the connections that pass through it.
@@ -47,6 +52,10 @@ IMG_ENVOY=${IMG_ENVOY:-docker.io/envoyproxy/envoy:v1.40-latest}
 # Toxiproxy's API; the proxies tests create listen on 28400-28499. Below the
 # ephemeral range for the same reason as Envoy's.
 TOXI_PORT=${GRAFT_IT_TOXIPROXY_PORT:-28474}
+VAULT_PORT=${GRAFT_IT_VAULT_PORT:-28200}
+IMG_VAULT=${IMG_VAULT:-docker.io/hashicorp/vault:1.21}
+MOTO_PORT=${GRAFT_IT_MOTO_PORT:-28500}
+IMG_MOTO=${IMG_MOTO:-docker.io/motoserver/moto:5.1.16}
 IMG_TOXI=${IMG_TOXI:-ghcr.io/shopify/toxiproxy:2.12.0}
 KAFKA_CLUSTER_PORTS=${GRAFT_IT_KAFKA_CLUSTER_PORTS:-59101 59102 59103}
 NATS_CLUSTER_PORTS=${GRAFT_IT_NATS_CLUSTER_PORTS:-54231 54232 54233}
@@ -232,6 +241,9 @@ up() {
     run graft-it-otel -p 127.0.0.1:$OTLP_PORT:4318 -v "$(cd "$(dirname "$0")" && pwd)/otel-collector.yaml:/etc/otelcol/config.yaml:ro,Z" "$IMG_OTEL" --config /etc/otelcol/config.yaml
   fi
   run graft-it-toxiproxy --network host "$IMG_TOXI" -host 127.0.0.1 -port $TOXI_PORT
+  run graft-it-vault --network host -e SKIP_SETCAP=1 -e VAULT_DISABLE_MLOCK=true "$IMG_VAULT" \
+    server -dev -dev-root-token-id=graft-it-root -dev-listen-address=127.0.0.1:$VAULT_PORT
+  run graft-it-moto -p 127.0.0.1:$MOTO_PORT:5000 "$IMG_MOTO"
   echo "waiting for services..."
   wait_for postgres podman exec graft-it-postgres pg_isready -U graft
   wait_for mysql podman exec graft-it-mysql mysqladmin ping -h 127.0.0.1 -pgraft --silent
@@ -252,6 +264,8 @@ up() {
   wait_for redis-replica bash -c "podman exec graft-it-redis-sr redis-cli -p $REDIS_SENTINEL_REPLICA_PORT info replication | grep -q master_link_status:up"
   wait_for envoy bash -c "echo > /dev/tcp/127.0.0.1/$ENVOY_PORT"
   wait_for toxiproxy bash -c "echo > /dev/tcp/127.0.0.1/$TOXI_PORT"
+  wait_for vault bash -c "curl -sf http://127.0.0.1:$VAULT_PORT/v1/sys/health"
+  wait_for moto bash -c "curl -sf http://127.0.0.1:$MOTO_PORT/moto-api/"
   wait_for redis-sentinel bash -c "podman exec graft-it-redis-sentinel redis-cli -p $REDIS_SENTINEL_PORT sentinel get-master-addr-by-name graft | grep -q 127.0.0.1"
   wait_for mysql-tls bash -c "echo | openssl s_client -starttls mysql -connect 127.0.0.1:$MY_PORT -CAfile $CERTS/ca.pem 2>&1 | grep -q 'Verify return code: 0'"
   i=0
@@ -270,7 +284,7 @@ up() {
 down() {
   # shellcheck disable=SC2046
   podman rm -f graft-it-postgres graft-it-mysql graft-it-redis graft-it-kafka graft-it-nats graft-it-nats-tls graft-it-otel graft-it-keycloak \
-    $(printf 'graft-it-redis-c%s ' $REDIS_CLUSTER_PORTS) graft-it-redis-sm graft-it-redis-sr graft-it-redis-sentinel graft-it-envoy graft-it-toxiproxy \
+    $(printf 'graft-it-redis-c%s ' $REDIS_CLUSTER_PORTS) graft-it-redis-sm graft-it-redis-sr graft-it-redis-sentinel graft-it-envoy graft-it-toxiproxy graft-it-vault graft-it-moto \
     graft-it-kafka-c1 graft-it-kafka-c2 graft-it-kafka-c3 graft-it-nats-c1 graft-it-nats-c2 graft-it-nats-c3 >/dev/null 2>&1 || true
   podman network rm graft-it >/dev/null 2>&1 || true
   echo stopped
@@ -298,6 +312,9 @@ export GRAFT_IT_REDIS_SENTINEL_NODES="$REDIS_SENTINEL_MASTER_PORT=graft-it-redis
 export GRAFT_IT_ENVOY_GRPC="127.0.0.1:$ENVOY_PORT"
 export GRAFT_IT_ENVOY_UPSTREAM_PORT="$ENVOY_UPSTREAM_PORT"
 export GRAFT_IT_TOXIPROXY="http://127.0.0.1:$TOXI_PORT"
+export GRAFT_IT_VAULT_ADDR="http://127.0.0.1:$VAULT_PORT"
+export GRAFT_IT_VAULT_ROOT_TOKEN="graft-it-root"
+export GRAFT_IT_AWS_ENDPOINT="http://127.0.0.1:$MOTO_PORT"
 export GRAFT_IT_KAFKA_CLUSTER_BROKERS="$(printf '127.0.0.1:%s,' $KAFKA_CLUSTER_PORTS | sed 's/,$//')"
 export GRAFT_IT_NATS_CLUSTER_URLS="$(printf 'nats://127.0.0.1:%s,' $NATS_CLUSTER_PORTS | sed 's/,$//')"
 EOT

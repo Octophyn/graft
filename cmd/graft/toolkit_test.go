@@ -207,3 +207,11 @@ func TestSBOMFromBuildInfo(t *testing.T) {
 		t.Fatalf("the YAML dependency (with its hash) is not in the SBOM: %+v", comps)
 	}
 }
+
+func TestSecretRefsIn(t *testing.T) {
+	got := secretRefsIn("postgres://${USER}:${awssm://prod/db#password}@h/${vault://kv/x?version=2}$${gcpsm://escaped}${file:///run/s}")
+	want := []string{"awssm://prod/db#password", "vault://kv/x?version=2", "file:///run/s"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("%q", got)
+	}
+}

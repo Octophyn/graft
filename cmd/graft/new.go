@@ -64,8 +64,8 @@ var projectTemplates = []struct {
 
 // publishedModules are the directories of Graft's published modules, for --replace.
 var publishedModules = []string{"", "actuator", "cache", "cache/redis", "db", "httpclient", "jobs", "messaging",
-	"messaging/kafka", "messaging/nats", "otel", "outbox", "resilience", "resilience/shed", "rpc", "security",
-	"security/authserver", "security/oauth2", "security/passwordx", "security/webauthn", "tenancy", "test", "web"}
+	"messaging/kafka", "messaging/nats", "otel", "outbox", "resilience", "resilience/shed", "rpc", "secrets/aws",
+	"secrets/azure", "secrets/gcp", "secrets/vault", "security", "security/authserver", "security/oauth2", "security/passwordx", "security/webauthn", "tenancy", "test", "web"}
 
 // wants reports whether the template file rel belongs in the project.
 func (d projectData) wants(rel string) bool {

@@ -58,7 +58,10 @@ func main() {
   graceful shutdown. A component opts in by implementing `Start`, `Stop` or `Run`.
 - **Layered configuration** (YAML, profiles, environment, flags), bound to
   structs with defaults and validation, reloadable live, with the source of each
-  value shown by the actuator.
+  value shown by the actuator. Secrets come from a secret manager or a mounted
+  file by reference (`${awssm://prod/db#password}`, `${file:///run/secrets/jwt}`),
+  are never shown, and rotate without a restart (the database's new
+  connections, the JWT secret and the actuator token follow).
 - **Production defaults.** No profile means `prod`. Endpoints require
   authentication unless opened. A request that cannot get a database connection
   fails fast with a retryable 503, instead of hanging.
@@ -85,6 +88,7 @@ Every import path starts with `github.com/Octophyn/graft`.
 | `httpclient`, `resilience` (+ `resilience/shed`) | Outbound HTTP with retries, circuit breakers, bulkheads, rate limiters, adaptive load shedding | pre-1.0 |
 | `rpc` | gRPC server with health, reflection and the same security | pre-1.0 |
 | `tenancy` | Tenant resolution, per-tenant settings and a database per tenant | pre-1.0 |
+| `secrets/aws`, `secrets/gcp`, `secrets/azure`, `secrets/vault` | Configuration values from AWS Secrets Manager, GCP Secret Manager, Azure Key Vault and HashiCorp Vault (`${awssm://...}`), refreshed and rotated while the application runs; `${file://...}` is built in | pre-1.0 |
 | `security/oauth2`, `security/webauthn`, `security/authserver`, `security/passwordx` | OAuth2/OIDC login (code + PKCE) and client, passkeys, a minimal authorization server, bcrypt and Argon2id | pre-1.0 |
 
 ## Quick start
