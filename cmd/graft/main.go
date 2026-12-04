@@ -6,6 +6,8 @@
 //	graft doctor [pkg] [--profile prod]  static report: wiring, config provenance, API and production-readiness checks
 //	graft generate [dir...]        generate binders, validators, docs and typed constructors; check wiring
 //	graft dev [pkg]                run the app, rebuilding and restarting on change, with the dev UI
+//	graft run|build|check|test|fmt|vet|lint|vuln  run, release build and the CI quality gate
+//	graft config|routes|health|version             configuration, endpoints, probes, versions
 //	graft api snapshot|check|diff  record the exported API, and check that a change keeps it compatible
 //	graft migrate ...              create, lint, run and check database migrations
 //	graft upgrade [dir...]         find (and with --fix, rewrite) what an upgrade of Graft breaks in your app
@@ -23,6 +25,26 @@ Usage:
         Create a new service from a template (default rest; graft new --list
         describes them). --replace points the generated go.mod at a local
         checkout of Graft.
+  graft run [pkg] [--profile p] [-- app args]
+        Run the application once (graft dev watches and restarts instead).
+  graft build [pkg] [--out file] [--os goos] [--arch goarch] [--skip-check] [--offline] [--image] [--tag t] [--push]
+        graft check, then a reproducible static release binary (bin/<name>);
+        --image builds the Dockerfile with podman or docker, --push pushes it.
+  graft check [pkg] [--profile prod] [--skip step,...] [--offline] [--fail-fast]
+        The CI quality gate: fmt, vet, lint, generate, test, vuln, doctor, upgrade.
+  graft test [packages] [--no-race] [--cover] [--min-coverage N]
+  graft fmt [--check] | graft vet [packages] | graft lint | graft vuln [packages]
+        The gate's steps one at a time. lint: queries built from values, and
+        context.Background() where a ctx is in scope.
+  graft config validate|show|explain [key] [pkg] [--profile p] [--prefix s] [--json]
+        The configuration as a profile binds it, with the source of every value.
+  graft routes [pkg] [--profile dev] [--json]
+        Every HTTP endpoint with who may call it and the errors it declares.
+  graft health [--url u] [--path /readyz] [--timeout 3s]
+        Probe a running application; exits non-zero unless it answers 2xx.
+  graft version
+        The CLI's version and the Graft modules the current project uses.
+
   graft docs account <username>
         Print a "username:hash" entry for server.docs.secure.accounts. The
         password is read from standard input.
@@ -107,6 +129,30 @@ func main() {
 		err = cmdUpgrade(args)
 	case "migrate":
 		err = cmdMigrate(args)
+	case "run":
+		err = cmdRun(args)
+	case "build":
+		err = cmdBuild(args)
+	case "check":
+		err = cmdCheck(args)
+	case "test":
+		err = cmdTest(args)
+	case "fmt":
+		err = cmdFmt(args)
+	case "vet":
+		err = cmdVet(args)
+	case "lint":
+		err = cmdLint(args)
+	case "vuln":
+		err = cmdVuln(args)
+	case "config":
+		err = cmdConfig(args)
+	case "routes":
+		err = cmdRoutes(args)
+	case "health":
+		err = cmdHealth(args)
+	case "version", "--version":
+		err = cmdVersion(args)
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 	default:

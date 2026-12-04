@@ -10,11 +10,9 @@ grpc:
 {{- if .DB}}
 
 database:
-  # SQLite, a file next to the binary: nothing to install for development.
-  # Production uses Postgres (config-prod.yaml); MySQL works too (driver: mysql).
-  driver: sqlite
-  dsn: "file:{{.Name}}.db?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_txlock=immediate"
-  max_open_conns: 4
+  # driver and dsn are per profile: SQLite in config-dev.yaml, Postgres in
+  # config-prod.yaml. They are not set here, so a profile that forgets them
+  # fails to start instead of falling back to another profile's database.
   migrate: auto   # apply migrations at startup in dev and test; not in prod
 {{- end}}
 {{- if .Notes}}

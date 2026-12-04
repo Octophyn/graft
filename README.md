@@ -198,6 +198,13 @@ make fuzz          # fuzz the parsers of untrusted input
 make vuln          # govulncheck over every module
 ```
 
+For an application, the `graft` CLI is the toolkit: `graft check` is its CI
+gate (format, vet, lint, generated code, race tests, vulnerabilities,
+production-readiness checks), `graft build` the release build (and
+`--image` the container), `graft test`, `graft run`, `graft routes`,
+`graft config validate|show|explain`, `graft health`, `graft migrate ...` and
+`graft version`; `graft help` lists them all.
+
 `make integration` starts Postgres, MySQL, Redis (single, Cluster, Sentinel),
 Kafka and NATS (single nodes and 3-node clusters), an OpenTelemetry collector
 and Keycloak, and tests every module against them: TLS and every

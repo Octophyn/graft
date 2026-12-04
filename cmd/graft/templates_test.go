@@ -44,6 +44,11 @@ func TestTemplatesBuildAndPass(t *testing.T) {
 			run(dir, "go", "vet", "./...")
 			run(dir, "go", "test", "-race", "-count=1", "./...")
 			run(dir, bin, "generate", "--check", "./...")
+			run(dir, bin, "check", "--offline", "--profile", "dev")
+			run(dir, bin, "config", "validate", "--profile", "dev")
+			if tpl.name != "worker" && tpl.name != "grpc" {
+				run(dir, bin, "routes")
+			}
 		})
 	}
 }

@@ -44,13 +44,19 @@ in the database. Health: `curl localhost:8080/readyz`.
 ## Tooling
 
 ```bash
+graft check --profile dev     # the CI gate: fmt, vet, lint, generated code, tests, vulnerabilities, doctor, upgrade
+graft build                   # graft check, then a static release binary in bin/ (--image: container image)
+graft run --profile dev       # run once; graft dev runs and restarts on change
+graft routes                  # every endpoint and who may call it
+graft config show --profile dev   # every setting, its value (secrets masked) and where it came from
+graft health                  # probe the running app (/readyz)
 graft generate                # request binders/validators without reflection + API docs from your Go comments (commit graft_gen.go)
 graft doctor                  # wiring, config provenance (which source won), API checks
 graft doctor --profile prod   # production readiness: what production would report
 graft docs build              # docs/graft.api.json + docs/index.html (self-contained)
 graft docs diff old.json docs/graft.api.json   # breaking-change check for CI
 {{- if .DB}}
-graft migrate status          # migrations applied, pending, edited or dirty
+graft migrate status --profile dev   # migrations applied, pending, edited or dirty (dev database)
 graft migrate new add_index   # a new migration pair in migrations/
 {{- end}}
 ```

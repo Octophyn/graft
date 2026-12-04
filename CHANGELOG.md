@@ -11,6 +11,22 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **CLI, production toolkit:** `graft run` (once, by profile), `graft build`
+  (runs `graft check`, then a reproducible static binary; `--image` builds
+  the Dockerfile with podman or docker, `--push` pushes it), `graft check`
+  (the CI gate: fmt, vet, lint, generated code, race tests, govulncheck,
+  `doctor` for a profile, `upgrade`, with a summary), `graft test` (race
+  detector on, `--cover`, `--min-coverage`), `graft fmt`, `graft vet`,
+  `graft lint` (queries built from values; `context.Background()` where a ctx
+  is in scope), `graft vuln`, `graft config validate|show|explain` (the
+  configuration a profile binds, with the source of every value),
+  `graft routes` (every endpoint with who may call it), `graft health` (probe
+  a running app) and `graft version`. They run in the CLI only: applications
+  gain no dependency and no cost.
+- **Templates:** the development database settings moved to
+  `config-dev.yaml`, so a production start without its database DSN fails
+  validation (`graft config validate --profile prod`) instead of falling back
+  to the development database.
 - **`graft new --template rest|grpc|worker|full`** (`graft new --list`):
   `rest` adds notes in a database (SQLite in development, Postgres in
   production, embedded migrations) with writes behind an API key; `grpc` a
