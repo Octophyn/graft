@@ -55,6 +55,10 @@ graft doctor                  # wiring, config provenance (which source won), AP
 graft doctor --profile prod   # production readiness: what production would report
 graft docs build              # docs/graft.api.json + docs/index.html (self-contained)
 graft docs diff old.json docs/graft.api.json   # breaking-change check for CI
+graft security check          # security findings for prod, secrets written in config files, govulncheck
+graft sbom --out sbom.json    # CycloneDX bill of materials of the release binary
+graft console --profile dev   # an operator prompt inside the app: db query, migrate status, jobs stats...
+graft services up             # the development databases and brokers go.mod uses, in containers
 {{- if .DB}}
 graft migrate status --profile dev   # migrations applied, pending, edited or dirty (dev database)
 graft migrate new add_index   # a new migration pair in migrations/
@@ -87,6 +91,9 @@ Configuration precedence, low to high: defaults < `config.yaml` < `config-{profi
 {{- if .DB}}
 
 In production (the `prod` profile) the database is Postgres, and its connection
-string must come from the environment: `{{.EnvPrefix}}_DATABASE_DSN=postgres://...`.
+string must come from the environment: `{{.EnvPrefix}}_DATABASE_DSN=postgres://...`,
+or from a secret manager, rotated without a restart
+(`dsn: ${awssm://prod/{{.Name}}/db#dsn}` with the `secrets/aws` module; GCP, Azure
+and Vault work the same way).
 Run `graft migrate up` as a deploy step; the replicas only check the schema.
 {{- end}}
