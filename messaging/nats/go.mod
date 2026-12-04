@@ -3,8 +3,8 @@ module github.com/Octophyn/graft/messaging/nats
 go 1.27.0
 
 require (
-	github.com/Octophyn/graft v0.0.2
-	github.com/Octophyn/graft/messaging v0.0.2
+	github.com/Octophyn/graft v0.1.0
+	github.com/Octophyn/graft/messaging v0.1.0
 	github.com/nats-io/nats-server/v2 v2.15.3
 	github.com/nats-io/nats.go v1.56.0
 	github.com/nats-io/nkeys v0.4.17
