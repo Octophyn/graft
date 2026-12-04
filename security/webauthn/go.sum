@@ -1,9 +1,9 @@
-github.com/Octophyn/graft v0.0.2 h1:8lvzyzpBYkG2mji2T99pzivwinvQ0I0jhZw4nZpfq34=
-github.com/Octophyn/graft v0.0.2/go.mod h1:BKdCT2rgHkAC1Ytq6R9zVmMrRgCCYz3+7viYVcOogb0=
-github.com/Octophyn/graft/security v0.0.2 h1:g5gPMl0c60SFiD6b3QcWbs0JqjbrcCmasWYLohZ/UMM=
-github.com/Octophyn/graft/security v0.0.2/go.mod h1:wqWNVZj47r+PalTe5XyKY4DqRhXF+xnf9MSsijV9lm0=
-github.com/Octophyn/graft/web v0.0.2 h1:OUWGWWRSIKrBmIoloHrys18vd7Xw7kStcK24FXt7Vfk=
-github.com/Octophyn/graft/web v0.0.2/go.mod h1:FKLLOKxVdhqTx5KfrnD3LdWXL4BLKnruCK8MwjojfOg=
+github.com/Octophyn/graft v0.1.0 h1:bWdCecEd06LeVPfQnP0oyVTiM9UREAnnsDon/FPqpvs=
+github.com/Octophyn/graft v0.1.0/go.mod h1:gdKP3LmDqbdfEiOZOb6GYPZ1TaWakqrBfxJuCJmnSug=
+github.com/Octophyn/graft/security v0.1.0 h1:q79WjtMMc0WfUquHK2yHg/i7O0SRBxV7uGglmR/JmPo=
+github.com/Octophyn/graft/security v0.1.0/go.mod h1:QF+gTGZTOzoc0vttSo9HWajAkSaw//GEU/GOq6zafDY=
+github.com/Octophyn/graft/web v0.1.0 h1:2RnM4yO9YpGKaq6+mE+JLqNlIWyc1IX1lnO8ZHC+acY=
+github.com/Octophyn/graft/web v0.1.0/go.mod h1:1ejfVR4YZ4StqD80icLh5KV6WqEMg7wuDIs7p9yZi44=
 github.com/fxamacker/cbor/v2 v2.10.0 h1:HVF3T5vYwLqO81ebPirWEPNv2SMrUMD3HLnKgEr6uWE=
 github.com/fxamacker/cbor/v2 v2.10.0/go.mod h1:uSwlToFuT9BZAKRxxVm3qQC8DR4tlWl7D6pf20iRYH4=
 github.com/go-viper/mapstructure/v2 v2.5.0 h1:vM5IJoUAy3d7zRSVtIwQgBj7BiWtMPfmPEgAXnvj1Ro=

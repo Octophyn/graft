@@ -3,9 +3,9 @@ module github.com/Octophyn/graft/security/webauthn
 go 1.27.0
 
 require (
-	github.com/Octophyn/graft v0.0.2
-	github.com/Octophyn/graft/security v0.0.2
-	github.com/Octophyn/graft/web v0.0.2
+	github.com/Octophyn/graft v0.1.0
+	github.com/Octophyn/graft/security v0.1.0
+	github.com/Octophyn/graft/web v0.1.0
 	github.com/go-webauthn/webauthn v0.18.2
 )
 
