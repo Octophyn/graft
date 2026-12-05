@@ -211,7 +211,9 @@ func StartSpan(ctx context.Context, kind SpanKind, name string, attrs ...Attr) (
 	}
 	var inner Span = noopSpan{}
 	if b != nil {
-		ctx, inner = b.t.Start(ctx, kind, name, attrs...)
+		// A copy: passing attrs itself to the interface method would make every
+		// caller's attribute slice escape to the heap, traced or not.
+		ctx, inner = b.t.Start(ctx, kind, name, append([]Attr(nil), attrs...)...)
 	}
 	if obs == nil {
 		return ctx, inner

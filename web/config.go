@@ -38,6 +38,31 @@ type Config struct {
 	// gets a 504, so a stalled dependency cannot hold requests open indefinitely.
 	// 0 disables it. SSE and WebSocket endpoints are not affected.
 	RequestTimeout time.Duration `default:"30s" validate:"min=0"`
+	// MaxConnections caps the TCP connections the server holds open at once,
+	// across every endpoint. Past it, new connections wait in the kernel's
+	// accept queue until one closes, so a flood slows the server down instead
+	// of exhausting its file descriptors and memory. 0 means unlimited. (SSE
+	// and WebSocket endpoints also have their own MaxConnections.)
+	MaxConnections int `config:"max_connections" default:"10000" validate:"min=0"`
+	// HSTS sends Strict-Transport-Security on responses to HTTPS requests
+	// (TLS in the application, or X-Forwarded-Proto: https from a proxy).
+	HSTS HSTSConfig `config:"hsts"`
+}
+
+// HSTSConfig is the "server.hsts" section. Off by default: once a browser has
+// seen the header it refuses plain HTTP to the host for max_age, so turn it
+// on only when every page (and, with include_subdomains, every subdomain) is
+// served over HTTPS.
+type HSTSConfig struct {
+	Enabled bool `default:"false"`
+	// MaxAge is how long browsers remember to use HTTPS only (default one year).
+	MaxAge time.Duration `config:"max_age" default:"8760h" validate:"min=0"`
+	// IncludeSubdomains applies the policy to every subdomain too.
+	IncludeSubdomains bool `config:"include_subdomains" default:"false"`
+	// Preload asks to be in the browsers' built-in HTTPS-only list (submit
+	// the domain at hstspreload.org; it needs a max age of at least a year and
+	// include_subdomains).
+	Preload bool `default:"false"`
 }
 
 // DefaultConfig returns the production-safe defaults used when no "server"
@@ -46,6 +71,6 @@ type Config struct {
 func DefaultConfig() Config {
 	return Config{
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second,
-		IdleTimeout: 120 * time.Second, MaxHeaderBytes: 1 << 20, MaxBodyBytes: 1 << 20, AccessLog: true, DocsSite: DocsConfig{Collection: true, Secure: DocsSecure{SessionTTL: 8 * time.Hour}}, RequestTimeout: 30 * time.Second,
+		IdleTimeout: 120 * time.Second, MaxHeaderBytes: 1 << 20, MaxBodyBytes: 1 << 20, AccessLog: true, MaxConnections: 10000, HSTS: HSTSConfig{MaxAge: 8760 * time.Hour}, DocsSite: DocsConfig{Collection: true, Secure: DocsSecure{SessionTTL: 8 * time.Hour}}, RequestTimeout: 30 * time.Second,
 	}
 }

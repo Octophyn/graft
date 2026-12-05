@@ -21,7 +21,7 @@ const securityUsage = `graft security check [pkg] [--profile prod] [--offline] [
 
 // securityKeys are the configuration findings of graft doctor that concern security.
 var securityKeys = []string{"security.", "actuator.", "server.docs", "server.read_header_timeout", "server.read_timeout",
-	"server.write_timeout", "server.idle_timeout", "server.request_timeout", "server.max_body_bytes", "telemetry.insecure"}
+	"server.write_timeout", "server.idle_timeout", "server.request_timeout", "server.max_body_bytes", "server.max_connections", "server.hsts", "telemetry.insecure"}
 
 func cmdSecurity(args []string) error {
 	if len(args) == 0 || args[0] != "check" {

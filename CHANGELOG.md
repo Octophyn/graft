@@ -11,6 +11,23 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **`web` (behaviour): a global connection limit.** `server.max_connections`
+  (default 10000, 0 for unlimited) caps the TCP connections a server holds
+  open at once. Past it, new connections wait in the kernel's accept queue
+  until one closes, instead of exhausting file descriptors and memory under a
+  flood. Before, connections were unlimited. `graft doctor --profile prod`
+  warns when it is 0. New API: `Config.MaxConnections`.
+- **`web`: HSTS.** `server.hsts` (`enabled`, `max_age` default one year,
+  `include_subdomains`, `preload`) sends `Strict-Transport-Security` on
+  responses to HTTPS requests (TLS in the application, or `X-Forwarded-Proto:
+  https` from a proxy). Off by default; `graft doctor --profile prod` notes
+  when it is off. New API: `Config.HSTS`, `HSTSConfig`.
+- **Performance:** an unsampled span with attributes no longer allocates
+  (43 ns and 1 allocation before, 11 ns and none now: the attributes stayed on
+  the heap whether a tracer was installed or not). The default router's
+  request id and tracing steps share one request copy: a traced request makes
+  3 allocations fewer.
+
 - **`graft new` (fix):** a new project requires the Graft version of the CLI
   that created it (the one recorded in the binary by `go install
   .../cmd/graft@<version>`), as its `go.mod` comment says; a development build

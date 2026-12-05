@@ -254,7 +254,7 @@ func defaultRouter(cfg Config, log *slog.Logger) *Router {
 	r.core.requestTimeout = cfg.RequestTimeout
 	r.core.readTimeout, r.core.writeTimeout = cfg.ReadTimeout, cfg.WriteTimeout
 	r.core.contextPath = normalizeContextPath(cfg.ContextPath)
-	r.Use(RequestID(), Tracing())
+	r.Use(requestIDAndTracing()) // RequestID then Tracing, sharing one request copy
 	if cfg.AccessLog {
 		r.Use(AccessLog(log))
 	}

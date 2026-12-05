@@ -48,9 +48,11 @@ field Config.Compression bool `default:"false"`
 field Config.ContextPath string
 field Config.Disabled bool `default:"false"`
 field Config.DocsSite DocsConfig `config:"docs"`
+field Config.HSTS HSTSConfig `config:"hsts"`
 field Config.Host string `default:""`
 field Config.IdleTimeout time.Duration `default:"120s" validate:"min=1ms"`
 field Config.MaxBodyBytes int64 `default:"1048576" validate:"min=1"`
+field Config.MaxConnections int `config:"max_connections" default:"10000" validate:"min=0"`
 field Config.MaxHeaderBytes int `default:"1048576" validate:"min=1024"`
 field Config.Port int `default:"8080" validate:"min=0,max=65535"`
 field Config.ReadHeaderTimeout time.Duration `default:"5s" validate:"min=1ms"`
@@ -173,6 +175,10 @@ field File.ModTime time.Time
 field File.Name string
 field File.Path string
 field Form.Value T
+field HSTSConfig.Enabled bool `default:"false"`
+field HSTSConfig.IncludeSubdomains bool `config:"include_subdomains" default:"false"`
+field HSTSConfig.MaxAge time.Duration `config:"max_age" default:"8760h" validate:"min=0"`
+field HSTSConfig.Preload bool `default:"false"`
 field Header.Set bool
 field Header.Value T
 field NoContent.Msg string
@@ -509,6 +515,7 @@ type File struct
 type Form[T any] struct
 type GroupOption func(*Router)
 type Guard interface
+type HSTSConfig struct
 type HTML string
 type Header[T any] struct
 type Middleware func(http.Handler) http.Handler
