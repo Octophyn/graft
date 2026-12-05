@@ -11,6 +11,15 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **Distributed locks and leader election** (`db/lock`, new, experimental).
+  `Locker.TryAcquire`, `Acquire` and `Do` take a named lock on the
+  application's database (Postgres, MySQL, SQLite), renewed in the background,
+  with a fencing token (`Lock.Fence`) and loss notification (`Lost`,
+  `Context` with cause `ErrLost`). `lock.Leader("name", (*Svc).Run)` runs a
+  function on one instance at a time and fails over within the TTL.
+  `lock.Module()` provides the `*Locker`; the `graft_locks` table is created
+  at startup (`lock.auto_migrate`, `lock.Schema`).
+
 - **Live credential rotation for Kafka, NATS, Redis and OAuth2 clients**
   (`messaging/kafka`, `messaging/nats`, `cache/redis`, `security/oauth2`). A
   rotated secret behind `sasl_password`, `sasl_oauth_client_secret` or the

@@ -84,7 +84,7 @@ Every import path starts with `github.com/Octophyn/graft`.
 |---|---|---|
 | core (`graft`, `config`, `di`, `errs`) | Modules, DI, lifecycle, configuration, errors, logging, tracing | **v1** |
 | `web` | HTTP server, typed endpoints, validation, middleware, SSE, WebSocket, API docs | **v1** |
-| `db` | `database/sql` pool, migrations, transactions, repositories; Postgres, MySQL, SQLite | **v1** |
+| `db` | `database/sql` pool, migrations, transactions, repositories; Postgres, MySQL, SQLite. `db/lock` (experimental): distributed locks and leader election on the same database | **v1** |
 | `actuator` | Health, readiness, Prometheus metrics, operations endpoints | **v1** |
 | `security` | Authentication (JWT, OIDC, API keys, OAuth2 login, passkeys), authorization, CSRF, CORS, rate limits | **v1** |
 | `test` | In-process app testing helpers | **v1** |

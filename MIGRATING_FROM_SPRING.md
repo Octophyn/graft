@@ -43,6 +43,7 @@ If one thing is going to surprise a Spring developer it is the first row: there 
 | `@Scheduled(cron = ...)` | `jobs.Cron("@hourly", nil)` registered on `jobs.Scheduler`; a tick fires once cluster-wide | `e2e/jobs.go` |
 | `@Async`, a task executor with a queue | `jobs.Define[Payload]("name")` and `Enqueue`: durable, retried with backoff, stored in your database. For fire-and-forget in-process work, a goroutine you manage. | `e2e/jobs.go` |
 | `@KafkaListener`, `KafkaTemplate`, Spring Cloud Stream | `messaging.Topic[T]` with consumers, retries and a dead-letter topic; Kafka and NATS drivers; an in-memory broker for tests and development | `e2e/messaging.go` |
+| ShedLock (`@SchedulerLock`), Spring Integration `LockRegistry` / `LeaderInitiator` | `locker.Do(ctx, "name", ttl, fn)` for exclusive work, `lock.Leader("name", (*Svc).Run)` for a singleton loop; on the application database, with a fencing token | `db/lock` |
 | The transactional outbox you wrote by hand | `outbox.Publish(ctx, ...)` inside the transaction; a leader-elected relay publishes after commit; an inbox gives exactly-once effects | `e2e/notes.go` |
 | Spring Security resource server (JWT/OIDC), API keys, CORS | `security.Module(...)`; per endpoint `Auth: web.Authenticated()` or `web.Scopes("users:write")` | `e2e/security.go` |
 | `RestTemplate`, `WebClient`, OpenFeign | `httpclient`: retries for idempotent calls, per-endpoint circuit breaker, timeouts, trace and request-id forwarding, typed JSON helpers | `e2e/upstream.go` |
