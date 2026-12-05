@@ -90,7 +90,7 @@ Every import path starts with `github.com/Octophyn/graft`.
 | `test` | In-process app testing helpers | **v1** |
 | `cache` (+ `cache/redis`) | Typed caches in memory or Redis (single server, Cluster, Sentinel), with a circuit breaker for the backend | pre-1.0 |
 | `jobs` | Durable background jobs, batches and a distributed scheduler on Postgres, MySQL 8.0.1+ or SQLite | pre-1.0 |
-| `messaging` (+ `kafka`, `nats`, `rabbitmq`) | Publish and consume on Kafka, NATS JetStream or RabbitMQ with retries and dead-lettering | pre-1.0 |
+| `messaging` (+ `kafka`, `nats`, `rabbitmq`, `sqs`) | Publish and consume on Kafka, NATS JetStream, RabbitMQ or Amazon SNS/SQS with retries and dead-lettering | pre-1.0 |
 | `outbox` | Publish events atomically with database writes; inbox for exactly-once effects | pre-1.0 |
 | `otel` | OpenTelemetry traces, metrics and logs over OTLP | pre-1.0 |
 | `httpclient`, `resilience` (+ `resilience/shed`) | Outbound HTTP with retries, circuit breakers, bulkheads, rate limiters, adaptive load shedding | pre-1.0 |
@@ -158,6 +158,7 @@ cannot express is added in code on top of it.
 | Kafka | TLS and mutual TLS; SASL PLAIN, SCRAM-SHA-256/512, OAUTHBEARER (client-credentials tokens, renewed), AWS MSK IAM | `kafka.DriverWith` or `kafka.OptionsFromSection`: any franz-go option or SASL mechanism (Kerberos, the AWS SDK's credentials) |
 | NATS JetStream | TLS and mutual TLS; user and password, token, `.creds` file, NKey seed | `nats.DriverWith` or `nats.OptionsFromSection`: any nats.go option |
 | RabbitMQ 4 | quorum queues, publisher confirms; TLS and mutual TLS; user and password (rotated live) | `rabbitmq.DriverWith` or `rabbitmq.OptionsFromSection` |
+| Amazon SNS + SQS | FIFO topics and queues, KMS / SSE-SQS encryption by default, queue policies scoped to the topic; the default AWS credential chain, an assumed role | `sqs.DriverWith` or `sqs.OptionsFromSection` (`Options.AWS`) |
 | Redis | single server, Cluster, Sentinel; ACL user and password; TLS and mutual TLS | `redis.DriverWith`: a credentials provider, a dialer, or a client you built |
 
 ```yaml

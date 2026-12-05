@@ -16,6 +16,7 @@ import (
 	"github.com/Octophyn/graft/messaging/kafka"
 	"github.com/Octophyn/graft/messaging/nats"
 	"github.com/Octophyn/graft/messaging/rabbitmq"
+	"github.com/Octophyn/graft/messaging/sqs"
 	"github.com/Octophyn/graft/otel"
 	"github.com/Octophyn/graft/outbox"
 	"github.com/Octophyn/graft/resilience"
@@ -44,7 +45,7 @@ func appOptions() []graft.Option {
 		httpclient.Module(),              // resilient outbound HTTP: retries, circuit breaker, tracing
 		cache.Module(redis.Driver()),     // typed in-process/remote caches with stampede protection
 		jobs.Module(),                    // durable background jobs + scheduler on the same database
-		messaging.Module(kafka.Driver(), nats.Driver(), rabbitmq.Driver()), // typed topics, consumers, retries + DLQ; messaging.driver picks memory (default), kafka, nats or rabbitmq
+		messaging.Module(kafka.Driver(), nats.Driver(), rabbitmq.Driver(), sqs.Driver()), // typed topics, consumers, retries + DLQ; messaging.driver picks memory (default), kafka, nats, rabbitmq or sqs
 		outbox.Module(), // publish events atomically with database writes; inbox for exactly-once effects
 		web.Module(),
 		rpc.Module(),                          // gRPC server, health and (in dev) reflection; guarded by security.Module() like HTTP

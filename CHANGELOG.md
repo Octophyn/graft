@@ -11,6 +11,14 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **Amazon SNS/SQS driver** (`messaging/sqs`, new module). A topic is an SNS
+  FIFO topic and each group an SQS FIFO queue subscribed to it; the key is the
+  FIFO message group (per-key order, never two of one key at once), and Graft's
+  message id de-duplicates. Encrypted by default (KMS for topics, SSE-SQS or
+  your key for queues), queue policies admit only the topic, credentials from
+  the default AWS chain or an assumed role. Passes the messaging conformance
+  suite with `NoRetention`; dead letters are kept and browsable.
+
 - **RabbitMQ driver** (`messaging/rabbitmq`, new module). RabbitMQ 4.0+ over
   AMQP 0.9.1: a topic is a direct exchange, each group gets partitioned quorum
   queues routed by key hash, with a single active consumer per queue (random

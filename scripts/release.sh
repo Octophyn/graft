@@ -69,6 +69,7 @@ ORDER=(
   messaging/kafka
   messaging/nats
   messaging/rabbitmq
+  messaging/sqs
   otel
   outbox
   resilience/shed
