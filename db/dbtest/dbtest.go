@@ -65,3 +65,44 @@ func Rollback(t testing.TB, d *db.DB, fn func(ctx context.Context)) {
 		t.Fatalf("dbtest: %v", err)
 	}
 }
+
+// Builder builds test values; *test.Factory[T] is one (test.NewFactory).
+type Builder[T any] interface {
+	Build(mutate ...func(*T)) T
+}
+
+// Create builds a value with b (mutators applied in order), inserts it with
+// repo and returns it with its generated ID filled in. An error fails the
+// test. Pass the context of Rollback to have it undone:
+//
+//	dbtest.Rollback(t, d, func(ctx context.Context) {
+//	    org := dbtest.Create(t, ctx, orgs, orgFactory)
+//	    alice := dbtest.Create(t, ctx, users, userFactory, func(u *User) { u.OrgID = org.ID })
+//	    ...
+//	})
+func Create[T any, ID comparable](t testing.TB, ctx context.Context, repo *db.Repository[T, ID], b Builder[T], mutate ...func(*T)) T {
+	t.Helper()
+	v := b.Build(mutate...)
+	if err := repo.Insert(ctx, &v); err != nil {
+		t.Fatalf("dbtest: creating %T: %v", v, err)
+	}
+	return v
+}
+
+// CreateN creates n values as Create does; mutate (optional) receives each
+// value's index.
+func CreateN[T any, ID comparable](t testing.TB, ctx context.Context, repo *db.Repository[T, ID], b Builder[T], n int, mutate ...func(i int, v *T)) []T {
+	t.Helper()
+	out := make([]T, n)
+	for i := range out {
+		out[i] = b.Build(func(v *T) {
+			for _, m := range mutate {
+				m(i, v)
+			}
+		})
+		if err := repo.Insert(ctx, &out[i]); err != nil {
+			t.Fatalf("dbtest: creating %T #%d: %v", out[i], i, err)
+		}
+	}
+	return out
+}

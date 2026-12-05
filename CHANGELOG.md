@@ -11,6 +11,14 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **Test data factories that persist** (`test`, `db/dbtest`). `Factory.With`
+  returns a variant ("trait") that applies its mutators to every value and
+  shares the parent's sequence. `dbtest.Create(t, ctx, repo, factory, ...)` and
+  `CreateN` build, insert through a `db.Repository` and return the values with
+  their generated IDs (inside `dbtest.Rollback`, undone afterwards); a failed
+  insert fails the test. New API: `Factory.With`, `dbtest.Builder`,
+  `dbtest.Create`, `dbtest.CreateN`.
+
 - **Distributed locks and leader election** (`db/lock`, new, experimental).
   `Locker.TryAcquire`, `Acquire` and `Do` take a named lock on the
   application's database (Postgres, MySQL, SQLite), renewed in the background,

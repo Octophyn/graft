@@ -177,6 +177,10 @@ var ErrTenantMismatch
 var ErrTooManyTenants
 
 pkg github.com/Octophyn/graft/db/dbtest
+func CreateN[T any, ID comparable](t testing.TB, ctx context.Context, repo *db.Repository[T, ID], b Builder[T], n int, mutate ...func(i int, v *T)) []T
+func Create[T any, ID comparable](t testing.TB, ctx context.Context, repo *db.Repository[T, ID], b Builder[T], mutate ...func(*T)) T
 func New(t testing.TB, migrations ...db.MigrationSet) *db.DB
 func Rollback(t testing.TB, d *db.DB, fn func(ctx context.Context))
+imethod Builder.Build(mutate ...func(*T)) T
+type Builder[T any] interface
 

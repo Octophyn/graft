@@ -309,6 +309,17 @@ func TestHelpers(t *testing.T) {
 		t.Fatalf("%+v", many)
 	}
 
+	// With: a variant that shares the sequence; mutators run after its traits.
+	special := f.With(func(i *item) { i.Name = "special" })
+	sp, own := special.Build(), special.Build(func(i *item) { i.Name = "own" })
+	if sp.ID != 6 || sp.Name != "special" || own.Name != "own" || f.Build().ID != 8 {
+		t.Fatalf("%+v %+v", sp, own)
+	}
+	twice := special.With(func(i *item) { i.Name += "+more" })
+	if v := twice.Build(); v.Name != "special+more" || special.Build().Name != "special" {
+		t.Fatalf("traits stack, and the parent is unchanged: %+v", v)
+	}
+
 	n := 0
 	test.Eventually(t, time.Second, func() bool { n++; return n >= 3 }, "never")
 	ft := &fakeT{TB: t}
