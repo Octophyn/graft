@@ -77,6 +77,10 @@ type Endpoint[Req, Res any] struct {
 	// RateLimit limits how often each caller may call this endpoint (see
 	// PerMinute): 429 RATE_LIMITED with Retry-After past it.
 	RateLimit *RateLimitSpec
+	// Cache serves repeated GET requests from a response cache (see CacheFor).
+	//
+	// Experimental: response caching may change in a minor release.
+	Cache *CacheSpec
 	// RequireIfMatch refuses a request without an If-Match header with 428
 	// Precondition Required, before the handler runs: clients must say which
 	// version they change. The handler compares it with the current version
@@ -190,6 +194,30 @@ func register[Req, Res any](r *Router, method, path string, e Endpoint[Req, Res]
 	if requireIfMatch {
 		e.Fails = appendFails(e.Fails, ErrPreconditionRequired, ErrPreconditionFailed)
 	}
+	var rc *respCache[Res]
+	if e.Cache != nil {
+		if method != http.MethodGet {
+			fail(fmt.Errorf("Cache is for GET endpoints"))
+		}
+		if e.Cache.TTL <= 0 {
+			fail(fmt.Errorf("Cache needs a positive TTL (use web.CacheFor)"))
+		}
+		var zero Res
+		if _, ok := any(zero).(Responder); ok || resT.Implements(reflect.TypeFor[Responder]()) {
+			fail(fmt.Errorf("Cache cannot cache a result that writes its own response (%s implements Responder)", resT))
+		}
+		id := method + " " + r.prefix + path
+		rc = &respCache[Res]{core: r.core, id: id, spec: e.Cache,
+			perCaller: !e.Cache.shared && e.Auth != nil && !e.Public}
+		r.core.respMu.Lock()
+		if r.core.respNames == nil {
+			r.core.respNames = map[string]string{}
+		}
+		if e.Name != "" {
+			r.core.respNames[e.Name] = id
+		}
+		r.core.respMu.Unlock()
+	}
 	var local *localLimiter
 	if e.RateLimit != nil {
 		if e.RateLimit.Rate <= 0 || e.RateLimit.Burst < 1 {
@@ -283,7 +311,19 @@ func register[Req, Res any](r *Router, method, path string, e Endpoint[Req, Res]
 			ctx, cancel = context.WithTimeout(ctx, timeout)
 			defer cancel()
 		}
-		out, err := run(ctx, in)
+		var out Res
+		var err error
+		if rc != nil && (req.Method == http.MethodGet || req.Method == http.MethodHead) {
+			var hit bool
+			out, hit, err = rc.get(ctx, req, func() (Res, error) { return run(ctx, in) })
+			if hit {
+				w.Header().Set("X-Cache", "HIT")
+			} else {
+				w.Header().Set("X-Cache", "MISS")
+			}
+		} else {
+			out, err = run(ctx, in)
+		}
 		if err != nil {
 			WriteError(w, req, err)
 			return
@@ -331,7 +371,7 @@ func register[Req, Res any](r *Router, method, path string, e Endpoint[Req, Res]
 	route := &Route{
 		Name: e.Name, Summary: e.Summary, Description: e.Description, Tags: e.Tags,
 		Status: status, Req: reqT, Res: resT, Returns: e.Responses, Fails: e.Fails, Auth: e.Auth,
-		Deprecated: e.Deprecated, Since: e.Since, Version: r.defaults.version, Timeout: e.Timeout, Idempotent: e.Idempotent, RateLimit: e.RateLimit, Public: e.Public, Tenant: e.Tenant, Internal: e.Hidden, Generated: hasCodec || noInput, plan: plan, docs: docs,
+		Deprecated: e.Deprecated, Since: e.Since, Version: r.defaults.version, Timeout: e.Timeout, Idempotent: e.Idempotent, RateLimit: e.RateLimit, Cache: e.Cache, Public: e.Public, Tenant: e.Tenant, Internal: e.Hidden, Generated: hasCodec || noInput, plan: plan, docs: docs,
 	}
 	if annotate != nil {
 		annotate(route)

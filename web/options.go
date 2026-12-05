@@ -29,6 +29,7 @@ type endpointMeta struct {
 	etag                              any // func(Res) string, checked in Handle
 	autoETag, requireIfMatch          bool
 	rateLimit                         *RateLimitSpec
+	cache                             *CacheSpec
 }
 
 // Handle builds an Endpoint from a handler and options, so a method value can
@@ -50,7 +51,7 @@ func Handle[Req, Res any](run func(ctx context.Context, in Req) (Res, error), op
 		Public: m.public, Tenant: m.tenant, Deprecated: m.deprecated, Since: m.since,
 		Timeout: m.timeout, Idempotent: m.idempotent, StrictJSON: m.strictJSON,
 		Middleware: m.middleware, Hidden: m.hidden,
-		ETag: etagFunc[Res](m.etag), AutoETag: m.autoETag, RequireIfMatch: m.requireIfMatch, RateLimit: m.rateLimit,
+		ETag: etagFunc[Res](m.etag), AutoETag: m.autoETag, RequireIfMatch: m.requireIfMatch, RateLimit: m.rateLimit, Cache: m.cache,
 	}
 }
 

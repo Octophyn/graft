@@ -11,6 +11,18 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **Response caching** (`web`, experimental). `Endpoint.Cache:
+  web.CacheFor(ttl)` (and the `web.Cache` option) answers repeated GETs from a
+  cache after authorization and validation; the key includes the tenant and,
+  on authenticated endpoints, the caller (`.Shared()` opts out), plus
+  `.VaryBy` headers. Hits are rebuilt into a fresh envelope; errors are not
+  cached; concurrent misses run once. In-process store by default,
+  `Router.SetResponseCache(store)` for a shared one (any `cache.Store`), and
+  `Router.InvalidateCache(ctx, endpoint)` across instances.
+- **API tool** (`graft api`): a struct field whose own doc marks it
+  `Experimental:` or `Internal:` is left out of the baseline and listed in
+  `cmd/graft/unpromised.txt`, like a type or function.
+
 - **Transient and request-scoped components** (core `di`, `web`; experimental).
   `graft.ProvideTransient(ctor)` (or `di.Transient()`) builds a new value at
   every resolution; a `di.Factory[T]` parameter builds one per `New()`.

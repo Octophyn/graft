@@ -36,10 +36,14 @@ type Route struct {
 	Timeout    time.Duration
 	Idempotent bool
 	RateLimit  *RateLimitSpec // see Endpoint.RateLimit
-	Public     bool           // explicitly open (see Endpoint.Public)
-	Tenant     TenantMode
-	Generated  bool // bound and validated by generated code rather than reflection
-	Internal   bool // framework routes (docs); omitted from the descriptor
+	// Cache is the endpoint's response cache, nil if none (see Endpoint.Cache).
+	//
+	// Experimental: response caching may change in a minor release.
+	Cache     *CacheSpec
+	Public    bool // explicitly open (see Endpoint.Public)
+	Tenant    TenantMode
+	Generated bool // bound and validated by generated code rather than reflection
+	Internal  bool // framework routes (docs); omitted from the descriptor
 
 	plan *inputPlan     // compiled request model, for the descriptor
 	docs []ResponseInfo // from the Res type's Describer, if it has one
@@ -113,6 +117,13 @@ type routerCore struct {
 
 	enforceSunset atomic.Bool      // see Router.EnforceSunset
 	now           func() time.Time // clock for sunset checks; nil = time.Now
+
+	// Response cache (see Endpoint.Cache): the store, the generation of each
+	// endpoint's entries, and endpoint names to their pattern.
+	respMu    sync.Mutex
+	respStore ResponseStore
+	respGens  map[string]genEntry
+	respNames map[string]string
 
 	ext   atomic.Pointer[extensions] // encoders and filters; nil until one is registered
 	extMu sync.Mutex
