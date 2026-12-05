@@ -120,5 +120,15 @@ type Broker interface {
 	Close(ctx context.Context) error
 }
 
+// Browser is implemented by brokers whose dead-letter topics are queues
+// rather than logs (RabbitMQ): reading them through a new group would consume
+// them, so the dead-letter tool lists them with Browse instead, which leaves
+// them in place.
+type Browser interface {
+	// Browse returns up to limit messages of topic (a "<topic>.dlq") without
+	// removing them.
+	Browse(ctx context.Context, topic string, limit int) ([]Message, error)
+}
+
 // ErrClosed is returned by a broker that has been closed.
 var ErrClosed = errors.New("messaging: broker closed")

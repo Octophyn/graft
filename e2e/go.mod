@@ -20,6 +20,7 @@ require (
 	github.com/nats-io/nuid v1.0.1 // indirect
 	github.com/ncruces/go-strftime v1.2.0 // indirect
 	github.com/pierrec/lz4/v4 v4.1.34 // indirect
+	github.com/rabbitmq/amqp091-go v1.17.0 // indirect
 	github.com/redis/go-redis/v9 v9.24.1 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/twmb/franz-go v1.22.4 // indirect
@@ -72,6 +73,8 @@ replace github.com/Octophyn/graft/messaging/kafka => ../messaging/kafka
 
 replace github.com/Octophyn/graft/messaging/nats => ../messaging/nats
 
+replace github.com/Octophyn/graft/messaging/rabbitmq => ../messaging/rabbitmq
+
 replace github.com/Octophyn/graft/jobs => ../jobs
 
 replace (
@@ -82,25 +85,26 @@ replace (
 replace github.com/Octophyn/graft/otel => ../otel
 
 require (
-	github.com/Octophyn/graft v0.0.2
-	github.com/Octophyn/graft/actuator v0.0.2
-	github.com/Octophyn/graft/cache v0.0.2
+	github.com/Octophyn/graft v0.1.0
+	github.com/Octophyn/graft/actuator v0.1.0
+	github.com/Octophyn/graft/cache v0.1.0
 	github.com/Octophyn/graft/cache/redis v0.0.0
-	github.com/Octophyn/graft/db v0.0.2
+	github.com/Octophyn/graft/db v0.1.0
 	github.com/Octophyn/graft/httpclient v0.0.0
 	github.com/Octophyn/graft/jobs v0.0.0
-	github.com/Octophyn/graft/messaging v0.0.2
+	github.com/Octophyn/graft/messaging v0.1.0
 	github.com/Octophyn/graft/messaging/kafka v0.0.0
 	github.com/Octophyn/graft/messaging/nats v0.0.0
+	github.com/Octophyn/graft/messaging/rabbitmq v0.0.0
 	github.com/Octophyn/graft/otel v0.0.0
 	github.com/Octophyn/graft/outbox v0.0.0
-	github.com/Octophyn/graft/resilience v0.0.2
+	github.com/Octophyn/graft/resilience v0.1.0
 	github.com/Octophyn/graft/resilience/shed v0.0.0
 	github.com/Octophyn/graft/rpc v0.0.0
 	github.com/Octophyn/graft/security v0.0.0
 	github.com/Octophyn/graft/tenancy v0.0.0
 	github.com/Octophyn/graft/test v0.0.0
-	github.com/Octophyn/graft/web v0.0.2
+	github.com/Octophyn/graft/web v0.1.0
 	github.com/jackc/pgx/v5 v5.13.0
 	go.opentelemetry.io/otel/sdk v1.47.0
 	go.opentelemetry.io/otel/sdk/metric v1.47.0

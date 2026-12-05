@@ -92,7 +92,7 @@ jobs:
   scheduler: true          # safe on every instance: a tick fires once cluster-wide
 
 messaging:
-  driver: memory           # kafka / nats once their driver is registered in main.go
+  driver: memory           # kafka / nats / rabbitmq once their driver is registered in main.go
   brokers:                 # extra named brokers, each with its own driver
     audit:
       driver: memory

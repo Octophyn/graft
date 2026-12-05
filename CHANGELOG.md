@@ -11,6 +11,17 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **RabbitMQ driver** (`messaging/rabbitmq`, new module). RabbitMQ 4.0+ over
+  AMQP 0.9.1: a topic is a direct exchange, each group gets partitioned quorum
+  queues routed by key hash, with a single active consumer per queue (random
+  priorities spread partitions over members); persistent messages with
+  publisher confirms; delivery counts from the quorum queue; reconnection with
+  backoff; TLS and a password that follows secret rotation. It passes the
+  messaging conformance suite, except retention for groups that do not exist
+  yet (a queue is not a log; new option `messagingtest.NoRetention`). Dead
+  letters are kept from the first one, and `messaging dlq list` browses them
+  without consuming (new optional `messaging.Browser` interface).
+
 - **Fixed-delay schedules** (`jobs`). `jobs.Add(s, name, jobs.FixedDelay(d),
   job, payload)` enqueues the next run `d` after the previous one finished
   (done or dead), never while it is queued or running; coordinated across

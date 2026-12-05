@@ -30,6 +30,7 @@ integration:
 	scripts/services.sh up
 	@eval "$$(scripts/services.sh env)"; cd integration && GRAFT_IT_REQUIRED=1 go test -race -count=1 -timeout 15m ./...
 	@eval "$$(scripts/services.sh env)"; cd outbox && GRAFT_OUTBOX_MYSQL_DSN="$$GRAFT_IT_MYSQL_DSN" go test -race -count=1 .
+	@eval "$$(scripts/services.sh env)"; cd messaging/rabbitmq && GRAFT_IT_REQUIRED=1 go test -race -count=1 .
 
 # Every graft new template, rendered against this checkout, builds, vets and
 # passes its tests.

@@ -90,7 +90,7 @@ Every import path starts with `github.com/Octophyn/graft`.
 | `test` | In-process app testing helpers | **v1** |
 | `cache` (+ `cache/redis`) | Typed caches in memory or Redis (single server, Cluster, Sentinel), with a circuit breaker for the backend | pre-1.0 |
 | `jobs` | Durable background jobs, batches and a distributed scheduler on Postgres, MySQL 8.0.1+ or SQLite | pre-1.0 |
-| `messaging` (+ `kafka`, `nats`) | Publish and consume on Kafka or NATS JetStream with retries and dead-lettering | pre-1.0 |
+| `messaging` (+ `kafka`, `nats`, `rabbitmq`) | Publish and consume on Kafka, NATS JetStream or RabbitMQ with retries and dead-lettering | pre-1.0 |
 | `outbox` | Publish events atomically with database writes; inbox for exactly-once effects | pre-1.0 |
 | `otel` | OpenTelemetry traces, metrics and logs over OTLP | pre-1.0 |
 | `httpclient`, `resilience` (+ `resilience/shed`) | Outbound HTTP with retries, circuit breakers, bulkheads, rate limiters, adaptive load shedding | pre-1.0 |
@@ -157,6 +157,7 @@ cannot express is added in code on top of it.
 | Postgres, MySQL 8.0+, SQLite | driver and DSN (TLS through the DSN), pool sizes, timeouts, migrations, several named datasources | `db.WithConnector`: your own `driver.Connector`, for cloud IAM sign-in (AWS RDS, Cloud SQL, Azure), rotating passwords, a private CA for MySQL, a custom dialer |
 | Kafka | TLS and mutual TLS; SASL PLAIN, SCRAM-SHA-256/512, OAUTHBEARER (client-credentials tokens, renewed), AWS MSK IAM | `kafka.DriverWith` or `kafka.OptionsFromSection`: any franz-go option or SASL mechanism (Kerberos, the AWS SDK's credentials) |
 | NATS JetStream | TLS and mutual TLS; user and password, token, `.creds` file, NKey seed | `nats.DriverWith` or `nats.OptionsFromSection`: any nats.go option |
+| RabbitMQ 4 | quorum queues, publisher confirms; TLS and mutual TLS; user and password (rotated live) | `rabbitmq.DriverWith` or `rabbitmq.OptionsFromSection` |
 | Redis | single server, Cluster, Sentinel; ACL user and password; TLS and mutual TLS | `redis.DriverWith`: a credentials provider, a dialer, or a client you built |
 
 ```yaml
@@ -231,7 +232,7 @@ application's own commands) inspect and repair a running system through the
 application's binary, one at a time or at the `graft console` prompt; `graft help` and `graft ops` list them all.
 
 `make integration` starts Postgres, MySQL, Redis (single, Cluster, Sentinel),
-Kafka and NATS (single nodes and 3-node clusters), an OpenTelemetry collector,
+Kafka and NATS (single nodes and 3-node clusters), RabbitMQ, an OpenTelemetry collector,
 Keycloak and Toxiproxy, and tests every module against them: TLS and every
 authentication mode, databases and brokers killed under load, a cluster losing
 a node, chaos (stalled, slow and reset connections through Toxiproxy), tenant isolation, dead-lettering and de-duplication under redelivery,
