@@ -57,6 +57,11 @@ type Options struct {
 	Extra []kgo.Opt
 	// Logger receives driver diagnostics (default: discard).
 	Logger *slog.Logger
+
+	// rotating is the SASL mechanism that follows secret rotation, and
+	// stopRotation unregisters its hook (both set by OptionsFromSection).
+	rotating     *rotatingMech
+	stopRotation func()
 }
 
 // Broker implements messaging.Broker over Kafka.
@@ -114,6 +119,9 @@ func (b *Broker) HealthCheck(ctx context.Context) error { return b.producer.Ping
 func (b *Broker) Close(ctx context.Context) error {
 	_ = b.producer.Flush(ctx)
 	b.producer.Close()
+	if b.o.stopRotation != nil {
+		b.o.stopRotation()
+	}
 	return nil
 }
 

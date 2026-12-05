@@ -115,3 +115,23 @@ func TestProductionChecksForSessions(t *testing.T) {
 		t.Fatalf("session settings are irrelevant while sessions are off: %v", quiet)
 	}
 }
+
+func TestConnectionLimitAndHSTSFindings(t *testing.T) {
+	out := map[string]string{}
+	rep := graft.Report{App: graft.Info{Profile: "prod"}, Config: []config.Entry{
+		{Key: "server.port", Value: "8080"}, {Key: "server.max_connections", Value: "0"}, {Key: "server.hsts.enabled", Value: "false"},
+	}}
+	productionChecks(rep, func(level, where, msg string) { out[where] = level })
+	if out["config server.max_connections"] != "warning" || out["config server.hsts.enabled"] != "info" {
+		t.Fatalf("%v", out)
+	}
+	out = map[string]string{}
+	rep.Config[1].Value, rep.Config[2].Value = "10000", "true"
+	productionChecks(rep, func(level, where, msg string) { out[where] = level })
+	if _, ok := out["config server.max_connections"]; ok {
+		t.Fatalf("a limit set: %v", out)
+	}
+	if _, ok := out["config server.hsts.enabled"]; ok {
+		t.Fatalf("HSTS on: %v", out)
+	}
+}

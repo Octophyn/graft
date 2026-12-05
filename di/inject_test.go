@@ -193,3 +193,17 @@ func TestWrappersWorkWithGeneratedAdaptersToo(t *testing.T) {
 		t.Fatalf("%v %q", err, seen)
 	}
 }
+
+func TestNamedGet(t *testing.T) {
+	c := New()
+	primary := &mailer{}
+	_ = c.Provide(func() *mailer { return primary }, Name("primary"))
+	var hit, miss bool
+	var got *mailer
+	if err := c.Invoke(func(n Named[*mailer]) {
+		got, hit = n.Get("primary")
+		_, miss = n.Get("nope")
+	}); err != nil || !hit || miss || got != primary {
+		t.Fatalf("%v hit=%v miss=%v", err, hit, miss)
+	}
+}

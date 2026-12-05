@@ -110,6 +110,22 @@ func ProvideMulti[I any](ctors ...any) Item {
 	}
 }
 
+// ProvideTransient registers constructors whose values are not singletons: a
+// new one is built for every constructor that depends on it, and for every
+// di.Factory.New call. With di.Scoped (web.RequestScope) it gives one value
+// per request, closed at its end.
+//
+//	graft.ProvideTransient(NewUnitOfWork)
+//
+// Experimental: transient and scoped components may change in a minor release.
+func ProvideTransient(ctors ...any) Item {
+	return func(s *moduleSpec) {
+		for _, c := range ctors {
+			s.provides = append(s.provides, providerSpec{ctor: c, opts: []di.Option{di.Transient()}})
+		}
+	}
+}
+
 // Supply registers a ready-made value.
 func Supply(values ...any) Item {
 	return func(s *moduleSpec) {

@@ -1,8 +1,9 @@
 // Package di is Graft's dependency-injection container.
 //
 // Providers are plain constructors: func(deps...) T or func(deps...) (T, error).
-// Dependencies are resolved by type. All wiring happens once at startup; nothing
-// here is on the request path.
+// Dependencies are resolved by type. All wiring happens once at startup, and
+// singletons are built then; only transient components (Transient, Factory,
+// Scoped) are built later, when asked for.
 package di
 
 import (
@@ -39,6 +40,15 @@ func Name(name string) Option {
 //
 // Internal: for the graft package; not part of the stable API.
 func Unlisted() Option { return func(p *provider) { p.unlisted = true } }
+
+// Transient makes the provider build a new value every time it is resolved:
+// each constructor that depends on it gets its own, and each Factory.New call
+// builds another. A transient value is not a singleton: it is not among
+// Instances, so it takes no part in lifecycle hooks, health checks or metrics
+// (close it yourself, or let a scope do it: see Scoped).
+//
+// Experimental: transient and scoped components may change in a minor release.
+func Transient() Option { return func(p *provider) { p.transient = true } }
 
 // Multi registers the provider as one of several for its type (and for every
 // interface given with As). Providers registered this way never conflict with
@@ -84,20 +94,21 @@ func RegisterCtor(fn any, call func(args []any) (any, error)) {
 func typedOff() bool { return os.Getenv("GRAFT_NO_CODEGEN") != "" }
 
 type provider struct {
-	call     func(args []any) (any, error) // typed adapter; nil means reflect.Call
-	typ      reflect.Type
-	also     []reflect.Type
-	ctor     reflect.Value // zero for supplied values
-	params   []reflect.Type
-	hasErr   bool
-	value    reflect.Value
-	built    bool
-	building bool
-	origin   string
-	name     string // non-empty: reachable only through Named[T]
-	multi    bool   // collected by All[T]
-	supplied bool   // a ready-made value (Supply, OverrideValue)
-	unlisted bool   // left out of Instances (see Unlisted)
+	call      func(args []any) (any, error) // typed adapter; nil means reflect.Call
+	typ       reflect.Type
+	also      []reflect.Type
+	ctor      reflect.Value // zero for supplied values
+	params    []reflect.Type
+	hasErr    bool
+	value     reflect.Value
+	built     bool
+	building  bool
+	origin    string
+	name      string // non-empty: reachable only through Named[T]
+	multi     bool   // collected by All[T]
+	supplied  bool   // a ready-made value (Supply, OverrideValue)
+	unlisted  bool   // left out of Instances (see Unlisted)
+	transient bool   // a new value at every resolution (see Transient)
 }
 
 // Container holds providers and the singleton instances they build.
@@ -319,6 +330,9 @@ func (c *Container) Build() error {
 		return err
 	}
 	for _, p := range c.order {
+		if p.transient {
+			continue // built where it is needed
+		}
 		if _, err := c.build(p); err != nil {
 			return err
 		}
@@ -326,7 +340,44 @@ func (c *Container) Build() error {
 	return nil
 }
 
+// buildNew constructs a fresh value of a transient provider. It changes no
+// state of the provider, so it is safe from concurrent goroutines once the
+// singletons are built (dependency cycles were ruled out by Validate).
+func (c *Container) buildNew(p *provider) (reflect.Value, error) {
+	args := make([]reflect.Value, len(p.params))
+	for i, dt := range p.params {
+		v, err := c.paramValue(dt)
+		if err != nil {
+			return reflect.Value{}, err
+		}
+		args[i] = v
+	}
+	if p.call != nil {
+		in := make([]any, len(args))
+		for i, a := range args {
+			in[i] = a.Interface()
+		}
+		res, err := p.call(in)
+		if err != nil {
+			return reflect.Value{}, fmt.Errorf("di: constructing %s: %w", p.typ, err)
+		}
+		v := reflect.ValueOf(res)
+		if !v.IsValid() {
+			v = reflect.Zero(p.typ)
+		}
+		return v, nil
+	}
+	out := p.ctor.Call(args)
+	if p.hasErr && !out[1].IsNil() {
+		return reflect.Value{}, fmt.Errorf("di: constructing %s: %w", p.typ, out[1].Interface().(error))
+	}
+	return out[0], nil
+}
+
 func (c *Container) build(p *provider) (reflect.Value, error) {
+	if p.transient {
+		return c.buildNew(p)
+	}
 	if p.built {
 		return p.value, nil
 	}

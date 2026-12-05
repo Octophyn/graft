@@ -10,11 +10,15 @@ import (
 	"github.com/Octophyn/graft/actuator"
 	"github.com/Octophyn/graft/cache"
 	"github.com/Octophyn/graft/cache/redis"
+	"github.com/Octophyn/graft/db"
+	"github.com/Octophyn/graft/events"
 	"github.com/Octophyn/graft/httpclient"
 	"github.com/Octophyn/graft/jobs"
 	"github.com/Octophyn/graft/messaging"
 	"github.com/Octophyn/graft/messaging/kafka"
 	"github.com/Octophyn/graft/messaging/nats"
+	"github.com/Octophyn/graft/messaging/rabbitmq"
+	"github.com/Octophyn/graft/messaging/sqs"
 	"github.com/Octophyn/graft/otel"
 	"github.com/Octophyn/graft/outbox"
 	"github.com/Octophyn/graft/resilience"
@@ -36,15 +40,16 @@ func appOptions() []graft.Option {
 		graft.Name("e2e"),
 		graft.Version("0.0.1"),
 		graft.ConfigDir("config"),
-		otel.Module(telemetryOptions...),                // first: tracing is on before the first request, job or message
-		dbModule(),                                      // before web.Module(): connected and migrated before serving
-		sqliteCheckpointModule(),                        // keeps SQLite's write-ahead log from growing without bound (sqlitewal.go)
-		resilience.Module(),                             // breakers, bulkheads, limiters; one registry, all on /metrics
-		httpclient.Module(),                             // resilient outbound HTTP: retries, circuit breaker, tracing
-		cache.Module(redis.Driver()),                    // typed in-process/remote caches with stampede protection
-		jobs.Module(),                                   // durable background jobs + scheduler on the same database
-		messaging.Module(kafka.Driver(), nats.Driver()), // typed topics, consumers, retries + DLQ; messaging.driver picks memory (default), kafka or nats
-		outbox.Module(),                                 // publish events atomically with database writes; inbox for exactly-once effects
+		otel.Module(telemetryOptions...), // first: tracing is on before the first request, job or message
+		dbModule(),                       // before web.Module(): connected and migrated before serving
+		sqliteCheckpointModule(),         // keeps SQLite's write-ahead log from growing without bound (sqlitewal.go)
+		resilience.Module(),              // breakers, bulkheads, limiters; one registry, all on /metrics
+		httpclient.Module(),              // resilient outbound HTTP: retries, circuit breaker, tracing
+		cache.Module(redis.Driver()),     // typed in-process/remote caches with stampede protection
+		jobs.Module(),                    // durable background jobs + scheduler on the same database
+		events.Module(events.WithAfterCommit(db.AfterCommit)),                            // in-process typed events, optionally after commit
+		messaging.Module(kafka.Driver(), nats.Driver(), rabbitmq.Driver(), sqs.Driver()), // typed topics, consumers, retries + DLQ; messaging.driver picks memory (default), kafka, nats, rabbitmq or sqs
+		outbox.Module(), // publish events atomically with database writes; inbox for exactly-once effects
 		web.Module(),
 		rpc.Module(),                          // gRPC server, health and (in dev) reflection; guarded by security.Module() like HTTP
 		shed.Module(),                         // load shedding of incoming requests (resilience.shed.enabled, off by default)

@@ -309,6 +309,17 @@ func TestHelpers(t *testing.T) {
 		t.Fatalf("%+v", many)
 	}
 
+	// With: a variant that shares the sequence; mutators run after its traits.
+	special := f.With(func(i *item) { i.Name = "special" })
+	sp, own := special.Build(), special.Build(func(i *item) { i.Name = "own" })
+	if sp.ID != 6 || sp.Name != "special" || own.Name != "own" || f.Build().ID != 8 {
+		t.Fatalf("%+v %+v", sp, own)
+	}
+	twice := special.With(func(i *item) { i.Name += "+more" })
+	if v := twice.Build(); v.Name != "special+more" || special.Build().Name != "special" {
+		t.Fatalf("traits stack, and the parent is unchanged: %+v", v)
+	}
+
 	n := 0
 	test.Eventually(t, time.Second, func() bool { n++; return n >= 3 }, "never")
 	ft := &fakeT{TB: t}
@@ -395,4 +406,47 @@ func TestWebSocketThroughTheHarness(t *testing.T) {
 	if !strings.Contains(ft.fatal, "test.Listen()") {
 		t.Fatalf("%q", ft.fatal)
 	}
+}
+
+// Every request builder and assertion users call, on one app.
+func TestEveryRequestHelper(t *testing.T) {
+	app := test.Start(t, web.Module(), appModule(), graft.NewModule("echo", graft.Invoke(func(r *web.Router) {
+		for _, m := range []func(*web.Router, string, web.Endpoint[echo, string]){web.Put[echo, string], web.Patch[echo, string], web.Delete[echo, string]} {
+			m(r, "/echo", web.Endpoint[echo, string]{Run: func(_ context.Context, in echo) (string, error) { return "tenant=" + in.Tenant.Value, nil }})
+		}
+	})))
+	for _, req := range []*test.Request{app.PUT("/echo"), app.PATCH("/echo"), app.DELETE("/echo")} {
+		res := req.Tenant("acme").Body("text/plain", "ignored").ExpectStatus(200).ExpectBodyContains("tenant=acme")
+		if !strings.Contains(res.String(), "/echo -> 200") {
+			t.Fatalf("String(): %s", res)
+		}
+	}
+	app.GET("/users/0").ExpectStatus(422).ExpectProblem("VALIDATION_FAILED")
+	if env := app.GET("/users/5").ExpectStatus(200).Envelope(); env.Status != web.StatusSuccess || env.Code != "OK" {
+		t.Fatalf("%+v", env)
+	}
+	var n atomicCounter
+	go func() {
+		for range 3 {
+			time.Sleep(5 * time.Millisecond)
+			n.inc()
+		}
+	}()
+	app.Eventually(func() bool { return n.get() >= 3 }, "the counter reaches %d", 3)
+}
+
+type echo struct{ Tenant web.Header[string] }
+
+func (e *echo) Fields() []web.Decl { return []web.Decl{web.HeaderParam(&e.Tenant).Name("X-Tenant")} }
+
+type atomicCounter struct {
+	mu sync.Mutex
+	n  int
+}
+
+func (c *atomicCounter) inc() { c.mu.Lock(); c.n++; c.mu.Unlock() }
+func (c *atomicCounter) get() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.n
 }

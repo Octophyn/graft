@@ -11,6 +11,226 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **Message codecs: protobuf and Avro** (`messaging/protobuf`,
+  `messaging/avro`, new modules). `protobuf.Codec[*pb.T]()` for generated
+  messages; `avro.Codec[T](schema)` for Avro with the schema in code; and
+  `avro.RegistryCodec[T](reg, subject, schema)` with a Confluent-compatible
+  schema registry: registration on first publish, the standard wire format,
+  and schema resolution between writer and reader schemas.
+  `avro.RegistryFromSection` reads `url`, credentials (secret references) and
+  requires https. Built on `github.com/linkedin/goavro/v2`; every message is
+  validated against its writer's schema before decoding (lengths and counts
+  within the bytes received, no integer overflow, bounded nesting, 16 MiB at
+  most), so a crafted message cannot make a consumer allocate or loop out of
+  proportion to its size. `hamba/avro` was not used: it has unfixed
+  advisories of that kind (GO-2026-5046, -5047, -5048).
+
+- **`graft mock`** (CLI). Serves an application's API from its description
+  (built from the app, or `--descriptor graft.api.json`), with responses built
+  from documented examples in the real envelope, declared errors on request
+  (`X-Mock-Error: CODE`), and latency and fault injection (`--latency`,
+  `--fault-rate`). For front-end teams working before the backend.
+
+- **Security audit events and brute-force lockout** (`security`, experimental).
+  Every guard denial is an `AuditEvent` (subject, tenant, IP, endpoint,
+  request and trace ids, reason) given to `WithAuditSink` sinks as well as
+  logged; `Security.Audit` records the application's own (login, logout,
+  role changes). `Security.Lockout()` locks accounts and IPs after repeated
+  failed logins (`security.lockout`, on by default: 5 per account, 50 per IP
+  in 15 minutes, doubling locks up to 24 hours), answering 429 `LOCKED_OUT`
+  with `Retry-After`; the guard applies it to API keys, Basic auth and custom
+  authenticators (not to tokens). `WithLockoutStore` shares the state.
+- **Behaviour change** (`security`): a client IP that fails API-key or Basic
+  authentication 50 times within 15 minutes is now locked out for 15 minutes
+  (`security.lockout.enabled: false` restores the old behaviour). Behind a
+  proxy, set `security.rate_limit.trust_proxy_header` so clients are told
+  apart.
+
+- **Response caching** (`web`, experimental). `Endpoint.Cache:
+  web.CacheFor(ttl)` (and the `web.Cache` option) answers repeated GETs from a
+  cache after authorization and validation; the key includes the tenant and,
+  on authenticated endpoints, the caller (`.Shared()` opts out), plus
+  `.VaryBy` headers. Hits are rebuilt into a fresh envelope; errors are not
+  cached; concurrent misses run once. In-process store by default,
+  `Router.SetResponseCache(store)` for a shared one (any `cache.Store`), and
+  `Router.InvalidateCache(ctx, endpoint)` across instances.
+- **API tool** (`graft api`): a struct field whose own doc marks it
+  `Experimental:` or `Internal:` is left out of the baseline and listed in
+  `cmd/graft/unpromised.txt`, like a type or function.
+
+- **Transient and request-scoped components** (core `di`, `web`; experimental).
+  `graft.ProvideTransient(ctor)` (or `di.Transient()`) builds a new value at
+  every resolution; a `di.Factory[T]` parameter builds one per `New()`.
+  `di.WithScope(ctx)` and `di.Scoped(ctx, factory)` give one value per scope,
+  closed (`io.Closer`) when it ends; `web.RequestScope()` opens a scope per
+  request. `graft generate` recognises `ProvideTransient` and `di.Factory`.
+  Outside the v1 promise (`cmd/graft/unpromised.txt`).
+
+- **In-process typed events** (`events`, new module). `events.Publish(ctx,
+  bus, ev)` and `events.Subscribe(bus, fn, opts...)`: synchronous subscribers
+  in order with their errors returned; `Async()` on a bounded worker pool with
+  backpressure, drained on shutdown; `AfterCommit()` delivered only when the
+  publisher's transaction commits (`events.Module(events.WithAfterCommit(db.AfterCommit))`).
+  Interface-typed subscribers receive every implementing event.
+
+- **Amazon SNS/SQS driver** (`messaging/sqs`, new module). A topic is an SNS
+  FIFO topic and each group an SQS FIFO queue subscribed to it; the key is the
+  FIFO message group (per-key order, never two of one key at once), and Graft's
+  message id de-duplicates. Encrypted by default (KMS for topics, SSE-SQS or
+  your key for queues), queue policies admit only the topic, credentials from
+  the default AWS chain or an assumed role. Passes the messaging conformance
+  suite with `NoRetention`; dead letters are kept and browsable.
+
+- **RabbitMQ driver** (`messaging/rabbitmq`, new module). RabbitMQ 4.0+ over
+  AMQP 0.9.1: a topic is a direct exchange, each group gets partitioned quorum
+  queues routed by key hash, with a single active consumer per queue (random
+  priorities spread partitions over members); persistent messages with
+  publisher confirms; delivery counts from the quorum queue; reconnection with
+  backoff; TLS and a password that follows secret rotation. It passes the
+  messaging conformance suite, except retention for groups that do not exist
+  yet (a queue is not a log; new option `messagingtest.NoRetention`). Dead
+  letters are kept from the first one, and `messaging dlq list` browses them
+  without consuming (new optional `messaging.Browser` interface).
+
+- **Fixed-delay schedules** (`jobs`). `jobs.Add(s, name, jobs.FixedDelay(d),
+  job, payload)` enqueues the next run `d` after the previous one finished
+  (done or dead), never while it is queued or running; coordinated across
+  instances in one transaction. `Every` and cron stay fixed-rate.
+
+- **Fix** (`outbox`): replicas starting together on an empty database no
+  longer fail with a duplicate-key error from concurrent `CREATE TABLE` or
+  `CREATE INDEX` (seen on Postgres and MySQL), as fixed for `jobs`.
+
+- **`graft graph`** (CLI). Prints the application's dependency graph (every
+  component and what it is built from, as wired at startup, without starting
+  the app) as text, Graphviz `dot`, `mermaid` or `json`, with lifecycle
+  components marked. `--focus Type` keeps one component with its dependencies
+  and dependents.
+
+- **Job priorities and a misfire policy** (`jobs`). `jobs.Priority(n)` on
+  enqueue and `jobs.DefaultPriority(n)` on `Define` (batch members too):
+  workers claim due jobs by priority, then due time; `Info.Priority` shows it.
+  A `priority` column (and a `(status, priority, run_at)` index) is added to
+  existing `graft_jobs` tables at startup; queued jobs get 0.
+  `jobs.CatchUpAll(max)` (with `AllowOverlap`) replays up to `max` missed
+  ticks after downtime, oldest first, besides `CatchUp` (the latest one) and
+  the default (skip).
+- **Fix** (`jobs`): instances starting together on a new or older database no
+  longer fail with a duplicate-key error from concurrent `CREATE TABLE`,
+  `CREATE INDEX` or column upgrades (seen on Postgres and MySQL).
+
+- **Repository filtering and sorting** (`db`). `Repository.FindBy(ctx,
+  db.Query{Where, Sort, Page})` and `CountBy(ctx, conds...)` with conditions
+  `Eq`, `Ne`, `Lt`, `Le`, `Gt`, `Ge`, `In`, `Like`, `Contains`, `IsNull`,
+  `NotNull`, `And`, `Or` and orders `Asc`/`Desc`, then by ID for stable pages.
+  Columns are checked against the repository's mapping (`ErrInvalidQuery`,
+  400) and values are always bound, so request input cannot inject SQL.
+  `db.ParseSort("-created_at,name", allowed...)` reads a sort parameter,
+  accepting only the columns you list. Tenant scoping applies as for `Find`.
+
+- **Test data factories that persist** (`test`, `db/dbtest`). `Factory.With`
+  returns a variant ("trait") that applies its mutators to every value and
+  shares the parent's sequence. `dbtest.Create(t, ctx, repo, factory, ...)` and
+  `CreateN` build, insert through a `db.Repository` and return the values with
+  their generated IDs (inside `dbtest.Rollback`, undone afterwards); a failed
+  insert fails the test. New API: `Factory.With`, `dbtest.Builder`,
+  `dbtest.Create`, `dbtest.CreateN`.
+
+- **Distributed locks and leader election** (`db/lock`, new, experimental).
+  `Locker.TryAcquire`, `Acquire` and `Do` take a named lock on the
+  application's database (Postgres, MySQL, SQLite), renewed in the background,
+  with a fencing token (`Lock.Fence`) and loss notification (`Lost`,
+  `Context` with cause `ErrLost`). `lock.Leader("name", (*Svc).Run)` runs a
+  function on one instance at a time and fails over within the TTL.
+  `lock.Module()` provides the `*Locker`; the `graft_locks` table is created
+  at startup (`lock.auto_migrate`, `lock.Schema`).
+
+- **Live credential rotation for Kafka, NATS, Redis and OAuth2 clients**
+  (`messaging/kafka`, `messaging/nats`, `cache/redis`, `security/oauth2`). A
+  rotated secret behind `sasl_password`, `sasl_oauth_client_secret` or the
+  `aws_*` keys (Kafka), `password` or `token` (NATS), or `password` (Redis) is
+  used by connections opened from then on, without a restart; open
+  connections keep working. A rotation that would change the Kafka SASL
+  mechanism or the kind of NATS credentials, or empty a Redis password, is
+  refused and logged. `oauth2.ClientConfig.ClientSecretFunc` and
+  `Provider.ClientSecretFunc` read the client secret at each token request.
+
+- **Per-endpoint rate limits** (`web`, `security`). `Endpoint.RateLimit:
+  web.PerMinute(5)` (also `PerSecond`, `PerHour`, `.WithBurst(n)`,
+  `.CountByIP()`, and the `web.RateLimit` option for `Handle`) is a token bucket
+  per caller: the authenticated identity, otherwise the client IP (IPv6 per
+  /64). Past it the answer is 429 `RATE_LIMITED` with `Retry-After`; refusals
+  are audited as `rate_limited`. The security module enforces it with its
+  client-IP rules (`security.rate_limit.trust_proxy_header`, `proxy_hops`);
+  without the module, `web` enforces it by the connection address. The limit
+  appears in the API descriptor (`behaviour.rate_limit`) and `RATE_LIMITED` in
+  the endpoint's declared errors. Limits are per instance. New API:
+  `RateLimitSpec`, `PerSecond`, `PerMinute`, `PerHour`, `RateLimit`,
+  `ErrRateLimited`, `Endpoint.RateLimit`, `Access.RateLimit`, `Route.RateLimit`,
+  `BehaviourDoc.RateLimit`.
+
+- **Conditional requests on endpoints** (`web`). `Endpoint.ETag` (a func of
+  the response, typically its version) sends an ETag with every successful
+  response and answers a matching `If-None-Match` on GET/HEAD with 304;
+  `Endpoint.AutoETag` does it with a weak tag over the encoded data (not the
+  envelope, whose request id changes). `Endpoint.RequireIfMatch` refuses a
+  request without `If-Match` with 428, and `web.IfMatch(ctx, current)` lets the
+  handler compare it with the current version and return
+  `web.ErrPreconditionFailed` (412) for optimistic concurrency. Comparison as
+  RFC 9110: weak for `If-None-Match`, strong for `If-Match`, `*` supported.
+  Options for `Handle`: `ETagFrom`, `AutoETag`, `RequireIfMatch`. New API:
+  those fields and options, `IfMatch`, `ErrPreconditionFailed`,
+  `ErrPreconditionRequired`.
+
+- **`web.Static`:** serves the files of an `fs.FS` (an `embed.FS` compiled
+  into the binary, or `os.DirFS`) under a prefix: content type, a strong ETag
+  from the content (304 on `If-None-Match`), `Range`, `HEAD`, precompressed
+  `.br`/`.gz` siblings when the client accepts them, `StaticSPA` for a
+  single-page application's client-side routes, `StaticCache` for
+  fingerprinted assets. No directory listings, dotfiles refused, paths cannot
+  leave the file system; public unless `StaticAuth`, which fails closed without
+  a security module. New API: `Static`, `StaticOption`, `StaticIndex`,
+  `StaticSPA`, `StaticCache`, `StaticDotfiles`, `StaticAuth`.
+
+- **`graft export openapi`:** writes the OpenAPI document the application's
+  docs offer for download, built from the same endpoint declarations, as
+  OpenAPI 3.0.3 (default) or 3.1 (`--version 3.1`: JSON Schema 2020-12
+  nullability). `--check` exits 1 when a committed file differs from what the
+  code describes, for CI. Both versions pass `openapi-spec-validator`.
+- **`graft docs build` (fix):** the command every `graft new` project's README
+  lists did not exist. It now writes `graft.api.json`, a self-contained
+  `index.html` and `openapi.json` (`--out docs`).
+
+- **`web` (behaviour): a global connection limit.** `server.max_connections`
+  (default 10000, 0 for unlimited) caps the TCP connections a server holds
+  open at once. Past it, new connections wait in the kernel's accept queue
+  until one closes, instead of exhausting file descriptors and memory under a
+  flood. Before, connections were unlimited. `graft doctor --profile prod`
+  warns when it is 0. New API: `Config.MaxConnections`.
+- **`web`: HSTS.** `server.hsts` (`enabled`, `max_age` default one year,
+  `include_subdomains`, `preload`) sends `Strict-Transport-Security` on
+  responses to HTTPS requests (TLS in the application, or `X-Forwarded-Proto:
+  https` from a proxy). Off by default; `graft doctor --profile prod` notes
+  when it is off. New API: `Config.HSTS`, `HSTSConfig`.
+- **Performance:** an unsampled span with attributes no longer allocates
+  (43 ns and 1 allocation before, 11 ns and none now: the attributes stayed on
+  the heap whether a tracer was installed or not). The default router's
+  request id and tracing steps share one request copy: a traced request makes
+  3 allocations fewer.
+
+- **`graft new` (fix):** a new project requires the Graft version of the CLI
+  that created it (the one recorded in the binary by `go install
+  .../cmd/graft@<version>`), as its `go.mod` comment says; a development build
+  uses the latest release. Before, v0.1.0's CLI wrote `v0.0.2`, older than the
+  code it generates; Go's module resolution raised it to v0.1.0 whenever the
+  project used another released module, which every template does.
+
+## 2026-12-04: v0.1.0 of every module
+
+Every module, including the first release of `secrets/aws`, `secrets/azure`,
+`secrets/gcp` and `secrets/vault`, is at `v0.1.0`. Each module now carries
+the LICENSE file and requires Go 1.27.0 (the v0.0.x releases required 1.27.4).
+
 - **Secrets from secret managers** (new pre-1.0 modules `secrets/aws`,
   `secrets/gcp`, `secrets/azure`, `secrets/vault`; core). A configuration value
   can reference a secret instead of holding it: `${awssm://prod/db#password}`

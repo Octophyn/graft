@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -64,4 +65,41 @@ func TestTemplateDriverVersionsAreTheTestedOnes(t *testing.T) {
 			t.Errorf("new projects get %s %s, but e2e tests another version: update the constant in new.go", path, v)
 		}
 	}
+}
+
+// latestRelease, the version a development build of the CLI pins new projects
+// to, must not fall behind the newest release tag: bump it when releasing.
+func TestLatestReleaseIsCurrent(t *testing.T) {
+	out, err := exec.Command("git", "tag", "-l", "v*").Output()
+	if err != nil {
+		t.Skip("no git here")
+	}
+	newest := ""
+	for _, tag := range strings.Fields(string(out)) {
+		if semverTag.MatchString(tag) && (newest == "" || semverLess(newest, tag)) {
+			newest = tag
+		}
+	}
+	if newest == "" {
+		t.Skip("no release tags in this checkout (a shallow clone)")
+	}
+	if semverLess(latestRelease, newest) {
+		t.Fatalf("latestRelease is %s but %s is released: update it in new.go", latestRelease, newest)
+	}
+	if !semverTag.MatchString(graftRelease()) {
+		t.Fatalf("graftRelease() = %q is not a release version", graftRelease())
+	}
+}
+
+// semverLess compares two vX.Y.Z versions.
+func semverLess(a, b string) bool {
+	pa, pb := strings.Split(strings.TrimPrefix(a, "v"), "."), strings.Split(strings.TrimPrefix(b, "v"), ".")
+	for i := range 3 {
+		x, _ := strconv.Atoi(pa[i])
+		y, _ := strconv.Atoi(pb[i])
+		if x != y {
+			return x < y
+		}
+	}
+	return false
 }

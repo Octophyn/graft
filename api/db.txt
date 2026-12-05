@@ -36,6 +36,8 @@ field MigrationStatus.Drift bool
 field MigrationStatus.Missing bool
 field MigrationStatus.Name string
 field MigrationStatus.Version int64
+field Order.Column string
+field Order.Desc bool
 field Page.Limit int
 field Page.Offset int
 field Problem.Detail string `json:"detail"`
@@ -43,6 +45,9 @@ field Problem.Kind ProblemKind `json:"kind"`
 field Problem.Name string `json:"name,omitempty"`
 field Problem.Version int64 `json:"version,omitempty"`
 field Problem.Warning bool `json:"warning,omitempty"`
+field Query.Page Page
+field Query.Sort []Order
+field Query.Where []Cond
 field Report.Migrations []MigrationStatus `json:"-"`
 field Report.Note string `json:"note,omitempty"`
 field Report.Pending int `json:"pending"`
@@ -51,19 +56,35 @@ field Report.SchemaDrift []SchemaDiff `json:"schema_drift,omitempty"`
 field SchemaDiff.Change string `json:"change"`
 field SchemaDiff.Object string `json:"object"`
 func AfterCommit(ctx context.Context, fn func(context.Context))
+func And(conds ...Cond) Cond
+func Asc(col string) Order
+func Contains(col, s string) Cond
 func DatasourceConfig(c Config) DatasourceOption
 func DatasourceConnector(f ConnectorFunc) DatasourceOption
 func DatasourceMigrations(fsys fs.FS, dir string) DatasourceOption
+func Desc(col string) Order
+func Eq(col string, v any) Cond
+func Ge(col string, v any) Cond
+func Gt(col string, v any) Cond
 func IDColumn(name string) RepositoryOption
+func In(col string, vals ...any) Cond
 func InTx(ctx context.Context) bool
 func IsNotFound(err error) bool
+func IsNull(col string) Cond
 func Isolation(l stdsql.IsolationLevel) TxOption
+func Le(col string, v any) Cond
+func Like(col, pattern string) Cond
+func Lt(col string, v any) Cond
 func ManualID() RepositoryOption
 func MaxTenants(n int) TenantDBsOption
 func Module(opts ...ModuleOption) graft.Module
+func Ne(col string, v any) Cond
 func Nested() TxOption
 func NewRepository[T any, ID comparable](d *DB, table string, opts ...RepositoryOption) (*Repository[T, ID], error)
 func NewTenantDBs(cfg Config, log *slog.Logger, profile string, migrations MigrationSet, opts ...TenantDBsOption) (*TenantDBs, error)
+func NotNull(col string) Cond
+func Or(conds ...Cond) Cond
+func ParseSort(s string, allowed ...string) ([]Order, error)
 func QueryAll[T any](ctx context.Context, d *DB, query string, args ...any) ([]T, error)
 func QueryOne[T any](ctx context.Context, d *DB, query string, args ...any) (T, error)
 func ReadOnly() TxOption
@@ -123,9 +144,11 @@ method (*Migrator) Status(ctx context.Context) ([]MigrationStatus, error)
 method (*Migrator) Up(ctx context.Context) ([]Migration, error)
 method (*Migrator) UpTo(ctx context.Context, version int64) ([]Migration, error)
 method (*Repository[T, ID]) Count(ctx context.Context) (int64, error)
+method (*Repository[T, ID]) CountBy(ctx context.Context, where ...Cond) (int64, error)
 method (*Repository[T, ID]) Delete(ctx context.Context, id ID) error
 method (*Repository[T, ID]) Exists(ctx context.Context, id ID) (bool, error)
 method (*Repository[T, ID]) Find(ctx context.Context, p Page) ([]T, error)
+method (*Repository[T, ID]) FindBy(ctx context.Context, q Query) ([]T, error)
 method (*Repository[T, ID]) FindByID(ctx context.Context, id ID) (T, error)
 method (*Repository[T, ID]) Insert(ctx context.Context, v *T) error
 method (*Repository[T, ID]) Save(ctx context.Context, v *T) error
@@ -143,6 +166,7 @@ method (Problem) Error() string
 method (Report) Err() error
 method (Report) Failed(strict bool) bool
 type AdvisoryLocker interface
+type Cond struct
 type Config struct
 type Conn interface
 type ConnectInput struct
@@ -156,9 +180,11 @@ type MigrationSet struct
 type MigrationStatus struct
 type Migrator struct
 type ModuleOption func(*moduleOpts)
+type Order struct
 type Page struct
 type Problem struct
 type ProblemKind string
+type Query struct
 type Report struct
 type RepositoryOption func(*repoConfig)
 type Repository[T any, ID comparable] struct
@@ -169,6 +195,7 @@ type TenantDBs struct
 type TenantDBsOption func(*TenantDBs)
 type TransactionalDDL interface
 type TxOption func(*txConfig)
+var ErrInvalidQuery
 var ErrNoTenant
 var ErrNotFound
 var ErrPoolTimeout
@@ -177,6 +204,10 @@ var ErrTenantMismatch
 var ErrTooManyTenants
 
 pkg github.com/Octophyn/graft/db/dbtest
+func CreateN[T any, ID comparable](t testing.TB, ctx context.Context, repo *db.Repository[T, ID], b Builder[T], n int, mutate ...func(i int, v *T)) []T
+func Create[T any, ID comparable](t testing.TB, ctx context.Context, repo *db.Repository[T, ID], b Builder[T], mutate ...func(*T)) T
 func New(t testing.TB, migrations ...db.MigrationSet) *db.DB
 func Rollback(t testing.TB, d *db.DB, fn func(ctx context.Context))
+imethod Builder.Build(mutate ...func(*T)) T
+type Builder[T any] interface
 

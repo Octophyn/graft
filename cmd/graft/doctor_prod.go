@@ -118,6 +118,12 @@ func productionChecks(rep graft.Report, add func(level, where, msg string)) {
 		if n, err := strconv.ParseInt(cfg["server.max_body_bytes"], 10, 64); err == nil && n <= 0 {
 			add(level("warning"), where("server.max_body_bytes"), "request bodies are unbounded"+hint)
 		}
+		if cfg["server.max_connections"] == "0" {
+			add(level("warning"), where("server.max_connections"), "open connections are unlimited: a flood of connections can exhaust file descriptors and memory (or limit them at the load balancer)"+hint)
+		}
+		if has("server.hsts.enabled") && cfg["server.hsts.enabled"] != "true" && prod {
+			add("info", where("server.hsts.enabled"), "no Strict-Transport-Security header: enable server.hsts when every page is served over HTTPS (or have the proxy add it)")
+		}
 	}
 
 	// ---- database

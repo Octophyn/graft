@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"text/template"
 )
@@ -19,6 +20,25 @@ import (
 var newTemplates embed.FS
 
 var projectName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+
+// latestRelease is the newest Graft release when this CLI was built. A CLI
+// installed from a tag (go install .../cmd/graft@v0.1.0) pins new projects to
+// its own version instead; this is for development builds, which have none.
+// Update it when releasing (Dev/RELEASING.md).
+const latestRelease = "v0.1.0"
+
+// graftRelease is the Graft version new projects require: the CLI's own when
+// it was installed from a release tag (the generated code it writes is made
+// for that runtime), otherwise latestRelease.
+func graftRelease() string {
+	if bi, ok := debug.ReadBuildInfo(); ok && semverTag.MatchString(bi.Main.Version) {
+		return bi.Main.Version
+	}
+	return latestRelease
+}
+
+// semverTag matches a release version, not a pseudo-version or "(devel)".
+var semverTag = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 
 // The third-party modules a new project imports directly, at the versions Graft is
 // tested with (a test keeps them equal to e2e/go.mod). Pinned, go mod tidy
@@ -119,7 +139,7 @@ func cmdNew(args []string) error {
 	goVer := strings.TrimPrefix(runtime.Version(), "go")
 	d := projectData{
 		Name: name, Module: name, GoVersion: goVer, GoMinor: majorMinor(goVer),
-		GraftVersion: "v0.0.2", EnvPrefix: strings.ToUpper(strings.ReplaceAll(name, "-", "_")),
+		GraftVersion: graftRelease(), EnvPrefix: strings.ToUpper(strings.ReplaceAll(name, "-", "_")),
 		PgxVersion: pgxVersion, SQLiteVersion: sqliteVersion, ProtobufVersion: protobufVersion,
 	}
 	if m := flags["module"]; m != "" {

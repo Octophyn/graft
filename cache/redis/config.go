@@ -3,6 +3,7 @@ package redis
 import (
 	"fmt"
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"github.com/Octophyn/graft/config"
@@ -78,5 +79,38 @@ func OptionsFromSection(c *config.Config, section string) (Options, error) {
 		}
 		o.TLS = tc
 	}
+	if cfg.Password != "" {
+		creds := &liveCreds{}
+		creds.cur.Store(&[2]string{cfg.Username, cfg.Password})
+		o.creds = creds
+		o.stopRotation = c.OnSecretRotation(func(config.SecretRotation) { creds.rebind(c, section) })
+	}
 	return o, nil
+}
+
+// liveCreds holds the username and password new connections authenticate
+// with, replaced when the secret they come from is rotated. Open connections
+// stay authenticated (Redis does not drop them when a password changes).
+type liveCreds struct {
+	cur atomic.Pointer[[2]string]
+}
+
+func (l *liveCreds) get() (string, string) { p := l.cur.Load(); return p[0], p[1] }
+
+func (l *liveCreds) rebind(c *config.Config, section string) {
+	cfg, err := config.Bind[Config](c, section)
+	switch {
+	case err != nil:
+		slog.Error("redis: rotated settings rejected; keeping the current credentials", "section", section, "error", err)
+		return
+	case cfg.Password == "":
+		slog.Error("redis: the rotated password is empty; keeping the current one", "section", section)
+		return
+	}
+	next := [2]string{cfg.Username, cfg.Password}
+	if next == *l.cur.Load() {
+		return // the rotation was for another secret
+	}
+	l.cur.Store(&next)
+	slog.Info("redis: credentials rotated; new connections use them", "section", section)
 }

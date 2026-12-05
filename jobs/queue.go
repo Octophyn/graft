@@ -47,6 +47,7 @@ const jobsDDL = `CREATE TABLE IF NOT EXISTS graft_jobs (
 	meta         TEXT,
 	batch_id     VARCHAR(32),
 	batch_pos    INTEGER,
+	priority     INTEGER      NOT NULL DEFAULT 0,
 	created_at   TIMESTAMP    NOT NULL,
 	updated_at   TIMESTAMP    NOT NULL
 )`
@@ -78,6 +79,7 @@ const batchesDDL = `CREATE TABLE IF NOT EXISTS graft_batches (
 const (
 	jobsIndexDDL      = `CREATE INDEX IF NOT EXISTS graft_jobs_ready ON graft_jobs (status, run_at)`
 	jobsBatchIndexDDL = `CREATE INDEX IF NOT EXISTS graft_jobs_batch ON graft_jobs (batch_id, status, batch_pos)`
+	jobsClaimIndexDDL = `CREATE INDEX IF NOT EXISTS graft_jobs_claim ON graft_jobs (status, priority, run_at)`
 	schedulesDDL      = `CREATE TABLE IF NOT EXISTS graft_schedules (name VARCHAR(128) PRIMARY KEY, last_tick TIMESTAMP NOT NULL)`
 	maxErrorLength    = 2000
 	skipLocked        = " FOR UPDATE SKIP LOCKED"
@@ -141,7 +143,7 @@ func (q *Queue) Start(ctx context.Context) error {
 		if q.mysql {
 			ddl = mysqlDDL(ddl)
 		}
-		if _, err := q.d.Exec(ctx, ddl); err != nil {
+		if _, err := q.d.Exec(ctx, ddl); err != nil && !q.tableExists(ctx, ddl) {
 			return fmt.Errorf("jobs: creating tables: %w", err)
 		}
 	}
@@ -149,7 +151,7 @@ func (q *Queue) Start(ctx context.Context) error {
 		return err
 	}
 	// Tables created by an older version lack some columns: the
-	// trace-propagation one, then the batch ones.
+	// trace-propagation one, the batch ones, then priority.
 	text := "TEXT"
 	if q.mysql {
 		text = "LONGTEXT"
@@ -158,14 +160,24 @@ func (q *Queue) Start(ctx context.Context) error {
 		{"meta", text},
 		{"batch_id", "VARCHAR(32)"},
 		{"batch_pos", "INTEGER"},
+		{"priority", "INTEGER NOT NULL DEFAULT 0"},
 	} {
-		if _, err := q.d.Exec(ctx, "SELECT "+c.col+" FROM graft_jobs WHERE 1 = 0"); err != nil {
-			if _, err := q.d.Exec(ctx, "ALTER TABLE graft_jobs ADD COLUMN "+c.col+" "+c.ddl); err != nil {
+		has := func() bool {
+			_, err := q.d.Exec(ctx, "SELECT "+c.col+" FROM graft_jobs WHERE 1 = 0")
+			return err == nil
+		}
+		if !has() {
+			// Instances upgrading together race here: if the ALTER fails because
+			// another one added the column meanwhile, that is fine.
+			if _, err := q.d.Exec(ctx, "ALTER TABLE graft_jobs ADD COLUMN "+c.col+" "+c.ddl); err != nil && !has() {
 				return fmt.Errorf("jobs: upgrading graft_jobs: %w", err)
 			}
 		}
 	}
-	return q.createIndex(ctx, "graft_jobs_batch", jobsBatchIndexDDL) // after the columns exist
+	if err := q.createIndex(ctx, "graft_jobs_batch", jobsBatchIndexDDL); err != nil { // after the columns exist
+		return err
+	}
+	return q.createIndex(ctx, "graft_jobs_claim", jobsClaimIndexDDL)
 }
 
 // txOpts are the options of the jobs' own transactions: retried on a
@@ -183,23 +195,51 @@ func (q *Queue) txOpts() []db.TxOption {
 
 // createIndex runs a CREATE INDEX IF NOT EXISTS statement. MySQL has no IF NOT
 // EXISTS for indexes: there the index is looked up first.
+//
+// Instances starting together race on these statements (Postgres can fail one
+// with a duplicate key on its catalog, MySQL with a duplicate key name): a
+// failure is fine if the index exists afterwards.
 func (q *Queue) createIndex(ctx context.Context, name, ddl string) error {
 	if q.mysql {
-		type row struct{ N int }
-		r, err := db.QueryOne[row](ctx, q.d, "SELECT COUNT(*) AS n FROM information_schema.statistics"+
-			" WHERE table_schema = DATABASE() AND table_name = 'graft_jobs' AND index_name = "+q.ph(1), name)
+		ok, err := q.indexExists(ctx, name)
 		if err != nil {
 			return fmt.Errorf("jobs: looking up index %s: %w", name, err)
 		}
-		if r.N > 0 {
+		if ok {
 			return nil
 		}
 		ddl = strings.Replace(ddl, " IF NOT EXISTS", "", 1)
 	}
 	if _, err := q.d.Exec(ctx, ddl); err != nil {
-		return fmt.Errorf("jobs: creating index %s: %w", name, err)
+		if ok, _ := q.indexExists(ctx, name); !ok {
+			return fmt.Errorf("jobs: creating index %s: %w", name, err)
+		}
 	}
 	return nil
+}
+
+// indexExists reports whether the named index exists on graft_jobs.
+func (q *Queue) indexExists(ctx context.Context, name string) (bool, error) {
+	type row struct{ N int }
+	var stmt string
+	switch q.d.Dialect().Name() {
+	case "mysql":
+		stmt = "SELECT COUNT(*) AS n FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'graft_jobs' AND index_name = " + q.ph(1)
+	case "postgres":
+		stmt = "SELECT COUNT(*) AS n FROM pg_indexes WHERE schemaname = current_schema() AND indexname = " + q.ph(1)
+	default:
+		stmt = "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'index' AND name = " + q.ph(1)
+	}
+	r, err := db.QueryOne[row](ctx, q.d, stmt, name)
+	return err == nil && r.N > 0, err
+}
+
+// tableExists reports whether the table a CREATE TABLE statement creates
+// exists (another instance may have created it at the same moment).
+func (q *Queue) tableExists(ctx context.Context, ddl string) bool {
+	name := strings.Fields(strings.TrimPrefix(ddl, "CREATE TABLE IF NOT EXISTS "))[0]
+	_, err := q.d.Exec(ctx, "SELECT 1 FROM "+name+" WHERE 1 = 0")
+	return err == nil
 }
 
 // duplicateUnique reports whether err is MySQL refusing a second row with the
@@ -266,12 +306,12 @@ func (q *Queue) enqueue(ctx context.Context, name string, payload []byte, o enqu
 		batchID, batchPos = o.batchID, o.batchPos
 	}
 	id := newID()
-	stmt := "INSERT INTO graft_jobs (id, queue, name, payload, status, attempts, max_attempts, run_at, unique_key, request_id, tenant, meta, batch_id, batch_pos, created_at, updated_at) VALUES (" +
-		q.phs(1, 16) + ")"
+	stmt := "INSERT INTO graft_jobs (id, queue, name, payload, status, attempts, max_attempts, run_at, unique_key, request_id, tenant, meta, batch_id, batch_pos, priority, created_at, updated_at) VALUES (" +
+		q.phs(1, 17) + ")"
 	if o.unique != "" && !q.mysql {
 		stmt += " ON CONFLICT (unique_key) DO NOTHING"
 	}
-	res, err := q.d.Exec(ctx, stmt, id, o.queue, name, string(payload), StatePending, 0, o.maxAttempts, runAt, unique, reqID, tenant, meta, batchID, batchPos, now, now)
+	res, err := q.d.Exec(ctx, stmt, id, o.queue, name, string(payload), StatePending, 0, o.maxAttempts, runAt, unique, reqID, tenant, meta, batchID, batchPos, o.priority, now, now)
 	if o.unique != "" && q.mysql && duplicateUnique(err) {
 		return "", ErrDuplicate
 	}
@@ -298,9 +338,11 @@ type Info struct {
 	CreatedAt   time.Time
 	// BatchID is set for a batch member (and a batch's callback job).
 	BatchID *string
+	// Priority orders due jobs on a queue (higher first; see Priority).
+	Priority int
 }
 
-const infoCols = "id, queue, name, status, attempts, max_attempts, run_at, last_error, batch_id, created_at"
+const infoCols = "id, queue, name, status, attempts, max_attempts, run_at, last_error, batch_id, priority, created_at"
 
 // Stats returns the number of jobs per state.
 func (q *Queue) Stats(ctx context.Context) (map[string]int, error) {

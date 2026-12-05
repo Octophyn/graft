@@ -36,8 +36,11 @@ type entry struct {
 	sched   Schedule
 	enqueue func(ctx context.Context, unique string) error
 	catchUp bool
+	all     int // CatchUpAll: replay up to this many missed ticks
 	overlap bool
 	next    time.Time
+	jobName string        // Add: the job, to find a FixedDelay schedule's last run
+	delay   time.Duration // FixedDelay; 0 for a fixed-rate schedule
 }
 
 // NewScheduler builds the scheduler.
@@ -53,6 +56,19 @@ type ScheduleOption func(*entry)
 // default is to skip missed ticks.
 func CatchUp() ScheduleOption { return func(e *entry) { e.catchUp = true } }
 
+// CatchUpAll makes the scheduler replay every tick missed while the
+// application was down, oldest first, up to max of the most recent ones (for
+// schedules where each tick stands for a period of work, such as an hourly
+// export). It needs AllowOverlap: otherwise a replayed tick is skipped while
+// the one before it is still queued. Without CatchUp or CatchUpAll, missed
+// ticks are skipped.
+func CatchUpAll(max int) ScheduleOption {
+	if max < 1 {
+		max = -1 // refused by Add (0 means "not set")
+	}
+	return func(e *entry) { e.catchUp, e.all = true, max }
+}
+
 // AllowOverlap lets a new tick enqueue even if the previous run has not
 // finished. The default skips a tick while the last one is still queued or
 // running.
@@ -65,9 +81,15 @@ func Add[T any](s *Scheduler, name string, sched Schedule, job Job[T], payload T
 	if name == "" {
 		return errors.New("jobs: a schedule needs a name")
 	}
-	e := &entry{name: name, sched: sched}
+	e := &entry{name: name, sched: sched, jobName: job.Name()}
+	if fd, ok := sched.(fixedDelay); ok {
+		e.delay = time.Duration(fd)
+	}
 	for _, o := range opts {
 		o(e)
+	}
+	if err := e.check(); err != nil {
+		return err
 	}
 	e.enqueue = func(ctx context.Context, unique string) error {
 		_, err := job.Enqueue(ctx, s.q, payload, Unique(unique))
@@ -95,9 +117,15 @@ func AddBatch(s *Scheduler, name string, sched Schedule, build func() *Batch, op
 	if build == nil {
 		return errors.New("jobs: AddBatch needs a build function")
 	}
+	if _, ok := sched.(fixedDelay); ok {
+		return fmt.Errorf("jobs: schedule %q: FixedDelay is for Add, not AddBatch", name)
+	}
 	e := &entry{name: name, sched: sched}
 	for _, o := range opts {
 		o(e)
+	}
+	if err := e.check(); err != nil {
+		return err
 	}
 	e.enqueue = func(ctx context.Context, unique string) error {
 		_, err := build().Enqueue(ctx, s.q, BatchKey(unique))
@@ -111,6 +139,16 @@ func AddBatch(s *Scheduler, name string, sched Schedule, build func() *Batch, op
 		}
 	}
 	s.entries = append(s.entries, e)
+	return nil
+}
+
+func (e *entry) check() error {
+	if e.delay > 0 && (e.catchUp || e.overlap) {
+		return fmt.Errorf("jobs: schedule %q: FixedDelay waits for the previous run, so CatchUp, CatchUpAll and AllowOverlap do not apply", e.name)
+	}
+	if e.all != 0 && (e.all < 1 || !e.overlap) {
+		return fmt.Errorf("jobs: schedule %q: CatchUpAll needs a max of at least 1 and AllowOverlap", e.name)
+	}
 	return nil
 }
 
@@ -134,6 +172,9 @@ func (s *Scheduler) Run(ctx context.Context) error {
 			s.catchUp(ctx, e, now)
 		}
 		e.next = e.sched.Next(now)
+		if e.delay > 0 {
+			e.next = now // checked at once: a first run, or one due since before startup
+		}
 	}
 	s.log.Info("scheduler started", "schedules", len(entries))
 	for ctx.Err() == nil {
@@ -165,6 +206,10 @@ func (s *Scheduler) Run(ctx context.Context) error {
 func (s *Scheduler) fireDue(ctx context.Context, entries []*entry, now time.Time) {
 	for _, e := range entries {
 		if e.next.IsZero() || e.next.After(now) {
+			continue
+		}
+		if e.delay > 0 {
+			e.next = s.fireAfterDelay(ctx, e, now)
 			continue
 		}
 		tick := e.next
@@ -215,6 +260,69 @@ func (s *Scheduler) fire(ctx context.Context, e *entry, tick time.Time) {
 	}
 }
 
+// errNotDue rolls back a FixedDelay claim whose previous run is not over (or
+// over too recently).
+var errNotDue = errors.New("not due")
+
+// fireAfterDelay enqueues a FixedDelay schedule's next run if the previous
+// one finished at least e.delay ago, and returns when to look again. The
+// claim, the check and the enqueue are one transaction: an instance that
+// loses the race blocks on the schedule's row, then sees the new run and
+// rolls back.
+func (s *Scheduler) fireAfterDelay(ctx context.Context, e *entry, now time.Time) time.Time {
+	recheck := now.Add(min(max(e.delay/10, time.Second), 30*time.Second))
+	next := recheck
+	ctx, cancel := context.WithTimeout(ctx, opTimeout(s.cfg))
+	defer cancel()
+	var opts []db.TxOption
+	if s.q.mysql {
+		opts = s.q.txOpts()
+	}
+	q := s.q
+	err := q.d.Tx(ctx, func(ctx context.Context) error {
+		next = recheck
+		type tickRow struct{ LastTick time.Time }
+		prev, err := db.QueryOne[tickRow](ctx, q.d, "SELECT last_tick FROM graft_schedules WHERE name = "+q.ph(1), e.name)
+		first := errors.Is(err, db.ErrNotFound)
+		if err != nil && !first {
+			return err
+		}
+		ok, err := s.claimTick(ctx, e.name, now)
+		if err != nil || !ok {
+			return err
+		}
+		if !first {
+			type runRow struct {
+				Status    string
+				UpdatedAt time.Time
+			}
+			last, err := db.QueryOne[runRow](ctx, q.d, "SELECT status, updated_at FROM graft_jobs WHERE name = "+q.ph(1)+
+				" AND created_at >= "+q.ph(2)+" ORDER BY created_at DESC LIMIT 1", e.jobName, prev.LastTick)
+			switch {
+			case errors.Is(err, db.ErrNotFound):
+				// cleaned up after its retention, or never stored: long finished
+			case err != nil:
+				return err
+			case last.Status == StatePending || last.Status == StateRunning || last.Status == StateWaiting:
+				return errNotDue
+			case last.UpdatedAt.Add(e.delay).After(now):
+				next = last.UpdatedAt.Add(e.delay)
+				return errNotDue
+			}
+		}
+		if err := e.enqueue(ctx, "sched:"+e.name); err != nil && !errors.Is(err, ErrDuplicate) {
+			return err
+		}
+		next = now.Add(e.delay) // the earliest the run after this one can start
+		s.log.Debug("scheduled job enqueued", "schedule", e.name, "after_delay", e.delay)
+		return nil
+	}, opts...)
+	if err != nil && !errors.Is(err, errNotDue) && ctx.Err() == nil {
+		s.log.Error("scheduled run failed", "schedule", e.name, "error", err)
+	}
+	return next
+}
+
 // claimTick atomically advances the schedule's last tick. Exactly one caller
 // per tick sees true: the first writer moves last_tick forward, later ones find
 // it already at or beyond that tick.
@@ -258,8 +366,9 @@ func (s *Scheduler) claimTickMySQL(ctx context.Context, name string, tick time.T
 	return false, err
 }
 
-// catchUp fires the latest missed tick once, if the schedule has run before
-// and at least one tick has passed since.
+// catchUp fires the latest missed tick once (CatchUp), or up to e.all of the
+// most recent missed ticks in order (CatchUpAll), if the schedule has run
+// before and at least one tick has passed since.
 func (s *Scheduler) catchUp(ctx context.Context, e *entry, now time.Time) {
 	type row struct{ LastTick time.Time }
 	qctx, cancel := context.WithTimeout(ctx, opTimeout(s.cfg))
@@ -268,12 +377,19 @@ func (s *Scheduler) catchUp(ctx context.Context, e *entry, now time.Time) {
 	if err != nil {
 		return // never ran (or unreadable): there is nothing to catch up on
 	}
-	var latest time.Time
+	keep := max(e.all, 1)
+	var missed []time.Time // the most recent keep ticks, oldest first
 	for t := e.sched.Next(r.LastTick); !t.IsZero() && !t.After(now); t = e.sched.Next(t) {
-		latest = t
+		if missed = append(missed, t); len(missed) > keep {
+			missed = missed[1:]
+		}
 	}
-	if !latest.IsZero() {
-		s.log.Info("catching up a missed schedule tick", "schedule", e.name, "tick", latest)
-		s.fire(ctx, e, latest)
+	if len(missed) > 1 {
+		s.log.Info("catching up missed schedule ticks", "schedule", e.name, "ticks", len(missed), "from", missed[0], "to", missed[len(missed)-1])
+	} else if len(missed) == 1 {
+		s.log.Info("catching up a missed schedule tick", "schedule", e.name, "tick", missed[0])
+	}
+	for _, t := range missed {
+		s.fire(ctx, e, t)
 	}
 }

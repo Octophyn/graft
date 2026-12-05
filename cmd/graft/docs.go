@@ -9,15 +9,17 @@ import (
 
 func cmdDocs(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: graft docs diff|account ...")
+		return fmt.Errorf("usage: graft docs build|diff|account ...")
 	}
 	switch args[0] {
+	case "build":
+		return docsBuild(args[1:])
 	case "diff":
 		return docsDiff(args[1:])
 	case "account":
 		return docsAccount(args[1:])
 	}
-	return fmt.Errorf("unknown docs command %q (want diff or account)", args[0])
+	return fmt.Errorf("unknown docs command %q (want build, diff or account)", args[0])
 }
 
 func docsDiff(args []string) error {

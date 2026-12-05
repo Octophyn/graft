@@ -97,6 +97,7 @@ const (
 	all
 	named
 	lazy
+	factory
 )
 
 // injectable is implemented (on the pointer) by the wrapper types.
@@ -157,6 +158,40 @@ func (l *Lazy[T]) fill(c *Container) error {
 	return nil
 }
 
+// Factory builds values of T on demand: a fresh one at every New when T's
+// provider is Transient, the singleton otherwise. Declare it as a constructor
+// parameter:
+//
+//	func NewHandlers(uow di.Factory[*UnitOfWork]) *Handlers
+//
+// Experimental: transient and scoped components may change in a minor release.
+type Factory[T any] struct{ c *Container }
+
+// New builds (or, for a singleton, returns) a T.
+func (f Factory[T]) New() (T, error) {
+	var zero T
+	if f.c == nil {
+		return zero, fmt.Errorf("di: Factory[%s] was not injected by a container", reflect.TypeFor[T]())
+	}
+	return Get[T](f.c)
+}
+
+// Must is New for when an error is a programming error: it panics.
+func (f Factory[T]) Must() T {
+	v, err := f.New()
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
+
+func (*Factory[T]) kind() paramKind    { return factory }
+func (*Factory[T]) elem() reflect.Type { return reflect.TypeFor[T]() }
+func (f *Factory[T]) fill(c *Container) error {
+	f.c = c
+	return nil
+}
+
 var injectableType = reflect.TypeFor[injectable]()
 
 // wrapper returns the marker for a parameter type, or nil for a plain one.
@@ -209,7 +244,7 @@ func (c *Container) deps(t reflect.Type) ([]*provider, error) {
 		}
 		sort.Slice(out, func(i, j int) bool { return out[i].name < out[j].name })
 		return out, nil
-	case lazy:
+	case lazy, factory:
 		if _, ok := c.providers[e]; !ok {
 			return nil, fmt.Errorf("%s (inside %s), which has no provider", e, t)
 		}

@@ -33,7 +33,7 @@ func TestConnectOptionsFromConfig(t *testing.T) {
 		{Config{NKeySeedFile: filepath.Join(t.TempDir(), "missing.nk")}, 0, "nkey_seed_file"},
 		{Config{Token: "t", NKeySeedFile: creds}, 0, "nkey_seed_file"},
 	} {
-		opts, err := connectOptions(tc.cfg)
+		opts, _, err := connectOptions(tc.cfg)
 		switch {
 		case tc.errMatch != "":
 			if err == nil || !strings.Contains(err.Error(), tc.errMatch) {

@@ -15,7 +15,7 @@ Graft is a set of Go modules versioned independently. The **v1 promise** covers:
 | `graft/security` | `security` (JWT/OIDC, API keys, authorization, CORS, rate limits) |
 | `graft/test` | `test` (the in-process test harness) |
 
-Everything else (`cache`, `jobs`, `messaging` and its drivers, `outbox`, `otel`, `httpclient`, `resilience`, `rpc`, `tenancy`, the secret managers (`secrets/aws`, `secrets/gcp`,
+Everything else (`cache`, `events`, `jobs`, `messaging` and its drivers, `outbox`, `otel`, `httpclient`, `resilience`, `rpc`, `tenancy`, the secret managers (`secrets/aws`, `secrets/gcp`,
 `secrets/azure`, `secrets/vault`), and the modules nested under `security`: `security/authserver`, `security/oauth2`, `security/passwordx`, `security/webauthn`) is **pre-1.0**: it is used and tested, but its API may change in a minor release, and each change is noted in the changelog.
 
 The exact exported API of the v1 modules is recorded in [`api/`](api/README.md) and checked by CI (`make api-check`); a change that removes or alters anything listed there cannot be merged without being a deliberate, reviewed update of those files.

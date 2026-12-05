@@ -35,12 +35,20 @@ func main() {
 }
 ```
 
-> **Status: pre-release (`v0.0.x`).** Every module is released and versioned on
-> its own (the latest are `v0.0.2`, and `v0.0.3` for some; see
-> [Versions](#versions)). The v1 API of the core modules is reviewed and frozen
+> **Status: pre-release (`v0.1.0`).** Every module is released and versioned on
+> its own (all at `v0.1.0` today; see [Versions](#versions)). The v1 API of the
+> core modules is reviewed and frozen
 > in the repository (see [Stability](#stability)), and every integration is
 > tested against the real service it talks to (see [Development](#development)).
 > Still to come: an independent security review and a 24-hour soak.
+
+**See it in numbers:**
+- [Benchmarks](BENCHMARKS.md): against `net/http`, chi, Gin, Echo and Fiber,
+  with the method and every limit stated.
+- [Developer experience](DEVELOPER_EXPERIENCE.md): from `graft new` to
+  production, with real output and timings.
+- [Architecture](ARCHITECTURE.md): how it is built and where each claim is
+  proven by a test.
 
 ## Why Graft
 
@@ -60,8 +68,8 @@ func main() {
   structs with defaults and validation, reloadable live, with the source of each
   value shown by the actuator. Secrets come from a secret manager or a mounted
   file by reference (`${awssm://prod/db#password}`, `${file:///run/secrets/jwt}`),
-  are never shown, and rotate without a restart (the database's new
-  connections, the JWT secret and the actuator token follow).
+  are never shown, and rotate without a restart (new database, Kafka, NATS and
+  Redis connections, the JWT secret and the actuator token follow).
 - **Production defaults.** No profile means `prod`. Endpoints require
   authentication unless opened. A request that cannot get a database connection
   fails fast with a retryable 503, instead of hanging.
@@ -76,13 +84,14 @@ Every import path starts with `github.com/Octophyn/graft`.
 |---|---|---|
 | core (`graft`, `config`, `di`, `errs`) | Modules, DI, lifecycle, configuration, errors, logging, tracing | **v1** |
 | `web` | HTTP server, typed endpoints, validation, middleware, SSE, WebSocket, API docs | **v1** |
-| `db` | `database/sql` pool, migrations, transactions, repositories; Postgres, MySQL, SQLite | **v1** |
+| `db` | `database/sql` pool, migrations, transactions, repositories; Postgres, MySQL, SQLite. `db/lock` (experimental): distributed locks and leader election on the same database | **v1** |
 | `actuator` | Health, readiness, Prometheus metrics, operations endpoints | **v1** |
 | `security` | Authentication (JWT, OIDC, API keys, OAuth2 login, passkeys), authorization, CSRF, CORS, rate limits | **v1** |
 | `test` | In-process app testing helpers | **v1** |
 | `cache` (+ `cache/redis`) | Typed caches in memory or Redis (single server, Cluster, Sentinel), with a circuit breaker for the backend | pre-1.0 |
+| `events` | In-process typed events: synchronous, async, or after the transaction commits | pre-1.0 |
 | `jobs` | Durable background jobs, batches and a distributed scheduler on Postgres, MySQL 8.0.1+ or SQLite | pre-1.0 |
-| `messaging` (+ `kafka`, `nats`) | Publish and consume on Kafka or NATS JetStream with retries and dead-lettering | pre-1.0 |
+| `messaging` (+ `kafka`, `nats`, `rabbitmq`, `sqs`; codecs `protobuf`, `avro`) | Publish and consume on Kafka, NATS JetStream, RabbitMQ or Amazon SNS/SQS with retries and dead-lettering; JSON, protobuf or Avro payloads (with a schema registry) | pre-1.0 |
 | `outbox` | Publish events atomically with database writes; inbox for exactly-once effects | pre-1.0 |
 | `otel` | OpenTelemetry traces, metrics and logs over OTLP | pre-1.0 |
 | `httpclient`, `resilience` (+ `resilience/shed`) | Outbound HTTP with retries, circuit breakers, bulkheads, rate limiters, adaptive load shedding | pre-1.0 |
@@ -149,6 +158,8 @@ cannot express is added in code on top of it.
 | Postgres, MySQL 8.0+, SQLite | driver and DSN (TLS through the DSN), pool sizes, timeouts, migrations, several named datasources | `db.WithConnector`: your own `driver.Connector`, for cloud IAM sign-in (AWS RDS, Cloud SQL, Azure), rotating passwords, a private CA for MySQL, a custom dialer |
 | Kafka | TLS and mutual TLS; SASL PLAIN, SCRAM-SHA-256/512, OAUTHBEARER (client-credentials tokens, renewed), AWS MSK IAM | `kafka.DriverWith` or `kafka.OptionsFromSection`: any franz-go option or SASL mechanism (Kerberos, the AWS SDK's credentials) |
 | NATS JetStream | TLS and mutual TLS; user and password, token, `.creds` file, NKey seed | `nats.DriverWith` or `nats.OptionsFromSection`: any nats.go option |
+| RabbitMQ 4 | quorum queues, publisher confirms; TLS and mutual TLS; user and password (rotated live) | `rabbitmq.DriverWith` or `rabbitmq.OptionsFromSection` |
+| Amazon SNS + SQS | FIFO topics and queues, KMS / SSE-SQS encryption by default, queue policies scoped to the topic; the default AWS credential chain, an assumed role | `sqs.DriverWith` or `sqs.OptionsFromSection` (`Options.AWS`) |
 | Redis | single server, Cluster, Sentinel; ACL user and password; TLS and mutual TLS | `redis.DriverWith`: a credentials provider, a dialer, or a client you built |
 
 ```yaml
@@ -165,6 +176,12 @@ messaging:
 
 ## Documentation
 
+- [`ARCHITECTURE.md`](ARCHITECTURE.md): the design, the request path, generated
+  code and how each part is verified.
+- [`BENCHMARKS.md`](BENCHMARKS.md): performance against other Go frameworks,
+  and how to reproduce it.
+- [`DEVELOPER_EXPERIENCE.md`](DEVELOPER_EXPERIENCE.md): building, testing,
+  shipping and operating a service, with real output.
 - [`MIGRATING_FROM_SPRING.md`](MIGRATING_FROM_SPRING.md): Spring Boot concepts
   mapped to Graft.
 - [`CHANGELOG.md`](CHANGELOG.md): changes in each release. `graft upgrade` finds
@@ -173,8 +190,8 @@ messaging:
 ## Versions
 
 Modules are versioned and tagged independently, with the directory as the tag
-prefix: `v0.0.2` is the core, `web/v0.0.2` the `web` module,
-`messaging/kafka/v0.0.3` the Kafka driver. A release covers only the modules
+prefix: `v0.1.0` is the core, `web/v0.1.0` the `web` module,
+`messaging/kafka/v0.1.0` the Kafka driver. A release covers only the modules
 that changed, so the versions of different modules differ; `go get
 github.com/Octophyn/graft/<module>@latest` takes the newest of each. Below
 `v1.0.0` no compatibility is promised; see [`CHANGELOG.md`](CHANGELOG.md) for
@@ -217,7 +234,7 @@ application's own commands) inspect and repair a running system through the
 application's binary, one at a time or at the `graft console` prompt; `graft help` and `graft ops` list them all.
 
 `make integration` starts Postgres, MySQL, Redis (single, Cluster, Sentinel),
-Kafka and NATS (single nodes and 3-node clusters), an OpenTelemetry collector,
+Kafka and NATS (single nodes and 3-node clusters), RabbitMQ, an OpenTelemetry collector,
 Keycloak and Toxiproxy, and tests every module against them: TLS and every
 authentication mode, databases and brokers killed under load, a cluster losing
 a node, chaos (stalled, slow and reset connections through Toxiproxy), tenant isolation, dead-lettering and de-duplication under redelivery,

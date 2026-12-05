@@ -32,6 +32,13 @@ func TestNoTracerIsANoOp(t *testing.T) {
 	if n := testing.AllocsPerRun(100, func() { _, s := graft.StartSpan(ctx, graft.SpanClient, "q"); s.End(nil) }); n > 0 {
 		t.Fatalf("an uninstrumented StartSpan must not allocate, got %v", n)
 	}
+	// Attributes too: the caller's variadic slice must not escape.
+	if n := testing.AllocsPerRun(100, func() {
+		_, s := graft.StartSpan(ctx, graft.SpanClient, "q", graft.StringAttr("db.system", "postgresql"), graft.IntAttr("n", 1))
+		s.End(nil)
+	}); n > 0 {
+		t.Fatalf("an uninstrumented StartSpan with attributes must not allocate, got %v", n)
+	}
 }
 
 func TestInstalledTracerReceivesSpansAndPropagates(t *testing.T) {

@@ -34,6 +34,7 @@ method (*Clock) Now() time.Time
 method (*Clock) Set(t time.Time)
 method (*Factory[T]) Build(mutate ...func(*T)) T
 method (*Factory[T]) BuildN(n int, mutate ...func(i int, v *T)) []T
+method (*Factory[T]) With(mutate ...func(*T)) *Factory[T]
 method (*Request) Bearer(token string) *Request
 method (*Request) Body(contentType string, body string) *Request
 method (*Request) Cookie(name, value string) *Request
