@@ -11,6 +11,12 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **`graft mock`** (CLI). Serves an application's API from its description
+  (built from the app, or `--descriptor graft.api.json`), with responses built
+  from documented examples in the real envelope, declared errors on request
+  (`X-Mock-Error: CODE`), and latency and fault injection (`--latency`,
+  `--fault-rate`). For front-end teams working before the backend.
+
 - **Security audit events and brute-force lockout** (`security`, experimental).
   Every guard denial is an `AuditEvent` (subject, tenant, IP, endpoint,
   request and trace ids, reason) given to `WithAuditSink` sinks as well as

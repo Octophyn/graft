@@ -90,6 +90,9 @@ Usage:
   graft docs diff <old.json> <new.json> [--fail-on breaking|warning|none] [--format text|json]
         Compare two API descriptors. Exits 1 when changes at or above --fail-on
         exist (default: breaking).
+  graft mock [pkg] [--descriptor graft.api.json] [--addr 127.0.0.1:8081] [--latency 50ms-300ms] [--fault-rate 0.1] [--cors]
+        Serve the API from its description, with example responses and declared
+        errors (X-Mock-Error: CODE), for front-end work before the backend.
   graft graph [pkg] [--format text|dot|mermaid|json] [--focus Type] [--out file]
         The dependency graph of the app's components, as wired at startup;
         dot for Graphviz, mermaid for Markdown.
@@ -213,6 +216,8 @@ func main() {
 		err = cmdExport(args)
 	case "graph":
 		err = cmdGraph(args)
+	case "mock":
+		err = cmdMock(args)
 	case "secret":
 		err = cmdSecret(args)
 	case "password":
