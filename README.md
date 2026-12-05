@@ -68,8 +68,8 @@ func main() {
   structs with defaults and validation, reloadable live, with the source of each
   value shown by the actuator. Secrets come from a secret manager or a mounted
   file by reference (`${awssm://prod/db#password}`, `${file:///run/secrets/jwt}`),
-  are never shown, and rotate without a restart (the database's new
-  connections, the JWT secret and the actuator token follow).
+  are never shown, and rotate without a restart (new database, Kafka, NATS and
+  Redis connections, the JWT secret and the actuator token follow).
 - **Production defaults.** No profile means `prod`. Endpoints require
   authentication unless opened. A request that cannot get a database connection
   fails fast with a retryable 503, instead of hanging.

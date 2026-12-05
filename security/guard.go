@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/Octophyn/graft"
 	"github.com/Octophyn/graft/errs"
@@ -65,6 +67,12 @@ type guard struct {
 	defaultAccess  string
 	policy         Policy
 	log            *slog.Logger
+
+	// Per-endpoint rate limits (web.Endpoint.RateLimit), and how the client
+	// IP is found (security.rate_limit.trust_proxy_header and proxy_hops).
+	limiters   sync.Map // *web.RateLimitSpec -> *Limiter
+	trustProxy bool
+	proxyHops  int
 }
 
 func (g *guard) sourceNames() []string {
@@ -124,6 +132,12 @@ func (g *guard) Authorize(r *http.Request, a web.Access) (*http.Request, error) 
 		}
 		r = r.WithContext(graft.WithIdentity(r.Context(), id))
 	}
+	if a.RateLimit != nil {
+		if ok, wait := g.allow(r, a.RateLimit, id, authed); !ok {
+			g.audit(r, a, "rate_limited", nil)
+			return r, web.RateLimitedError(wait)
+		}
+	}
 	if !protected {
 		return r, nil
 	}
@@ -146,6 +160,21 @@ func (g *guard) Authorize(r *http.Request, a web.Access) (*http.Request, error) 
 	g.log.LogAttrs(r.Context(), slog.LevelDebug, "access granted",
 		slog.String("endpoint", a.Endpoint), slog.String("subject", id.Subject), slog.String("source", id.Source))
 	return r, nil
+}
+
+// allow spends a token of an endpoint's rate limit for the caller: the
+// authenticated identity when there is one (unless the limit counts by IP),
+// otherwise the client IP.
+func (g *guard) allow(r *http.Request, spec *web.RateLimitSpec, id graft.Identity, authed bool) (bool, time.Duration) {
+	l, ok := g.limiters.Load(spec)
+	if !ok {
+		l, _ = g.limiters.LoadOrStore(spec, NewLimiter(spec.Rate, spec.Burst))
+	}
+	key := "ip:" + rateKey(clientIP(r, g.trustProxy, max(g.proxyHops, 1)))
+	if authed && !spec.ByIP {
+		key = "id:" + id.Source + "\x00" + id.Subject
+	}
+	return l.(*Limiter).Allow(key)
 }
 
 // missing returns what the identity lacks of the declared requirement, or "".

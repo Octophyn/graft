@@ -78,6 +78,12 @@ Usage:
   graft completion bash|zsh|fish
         Shell completion for graft.
 
+  graft docs build [pkg] [--out docs] [--profile dev]
+        Write the API docs as files: graft.api.json, a self-contained
+        index.html and openapi.json.
+  graft export openapi [pkg] [--out openapi.json] [--version 3.0|3.1] [--check]
+        Write the OpenAPI document the docs serve; --check fails CI when the
+        committed file is stale.
   graft docs account <username>
         Print a "username:hash" entry for server.docs.secure.accounts. The
         password is read from standard input.
@@ -200,6 +206,8 @@ func main() {
 		fmt.Println(opsUsage)
 	case "call":
 		err = cmdCall(args)
+	case "export":
+		err = cmdExport(args)
 	case "secret":
 		err = cmdSecret(args)
 	case "password":

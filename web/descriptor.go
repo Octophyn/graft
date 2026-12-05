@@ -81,6 +81,8 @@ type BehaviourDoc struct {
 	Timeout    string `json:"timeout,omitempty"`
 	Idempotent bool   `json:"idempotent,omitempty"`
 	BodyLimit  int64  `json:"body_limit,omitempty"`
+	// RateLimit describes Endpoint.RateLimit, e.g. "5 per minute, burst 5, per caller".
+	RateLimit string `json:"rate_limit,omitempty"`
 }
 
 // BodyDoc describes an endpoint's request body.
@@ -223,10 +225,13 @@ func (b *descBuilder) endpoint(rt Route) EndpointDoc {
 		Name: rt.Name, Method: rt.Method, Path: rt.Pattern, Summary: rt.Summary, Description: rt.Description,
 		Tags: rt.Tags, Since: rt.Since, Version: rt.Version, Deprecated: rt.Deprecated, Auth: rt.Auth, Public: rt.Public, Generated: rt.Generated, Responses: []ResponseDoc{},
 	}
-	if rt.Timeout > 0 || rt.Idempotent {
+	if rt.Timeout > 0 || rt.Idempotent || rt.RateLimit != nil {
 		ed.Behaviour = &BehaviourDoc{Idempotent: rt.Idempotent}
 		if rt.Timeout > 0 {
 			ed.Behaviour.Timeout = rt.Timeout.String()
+		}
+		if rt.RateLimit != nil {
+			ed.Behaviour.RateLimit = rt.RateLimit.String()
 		}
 	}
 	if rt.Tenant != TenantDefault {

@@ -197,7 +197,8 @@ func New(cfg Config, log *slog.Logger, router *web.Router, opts ...ModuleOption)
 		log.Warn("security: no authenticators configured (set security.jwt.secret, jwks_url or oidc.issuer, or pass WithAuthenticators); protected endpoints will reject every request")
 	}
 	s.guard = &guard{sources: chain, defaultSources: o.defaultSources, strict: o.catalog != nil, cache: newGrantCache(o.grantsTTL),
-		defaultAccess: cfg.DefaultAccess, policy: o.policy, log: log.With("component", "security")}
+		defaultAccess: cfg.DefaultAccess, policy: o.policy, log: log.With("component", "security"),
+		trustProxy: cfg.RateLimit.TrustProxyHeader, proxyHops: cfg.RateLimit.ProxyHops}
 	router.SetGuard(s.guard)
 
 	cors, err := CORS(cfg.CORS)

@@ -35,7 +35,8 @@ type Route struct {
 	Version    string // set for routes registered through Router.Version
 	Timeout    time.Duration
 	Idempotent bool
-	Public     bool // explicitly open (see Endpoint.Public)
+	RateLimit  *RateLimitSpec // see Endpoint.RateLimit
+	Public     bool           // explicitly open (see Endpoint.Public)
 	Tenant     TenantMode
 	Generated  bool // bound and validated by generated code rather than reflection
 	Internal   bool // framework routes (docs); omitted from the descriptor

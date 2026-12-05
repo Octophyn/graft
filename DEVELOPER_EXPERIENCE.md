@@ -161,6 +161,7 @@ app.POST("/api/v1/notes").Header("X-API-Key", key).JSON(NewNote{Title: "x"}).
 graft check                # fmt, vet, lint, generated code fresh, race tests, govulncheck, doctor, upgrade
 graft build --image        # static, stripped release binary (24.6 MB for the full template), then the image
 graft sbom --out sbom.json # CycloneDX SBOM of what the binary links
+graft export openapi       # the OpenAPI document (3.0 or 3.1) for gateways and generators; --check in CI
 graft licenses check       # every linked module's license against a deny list
 ```
 

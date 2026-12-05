@@ -64,6 +64,39 @@ type Endpoint[Req, Res any] struct {
 	// for framework endpoints (health, metrics); application routes should be
 	// documented.
 	Hidden bool
+
+	// ETag gives the response's entity tag, typically a version or
+	// updated-at value of the resource (quotes are added). It is sent with
+	// every successful response; a GET or HEAD whose If-None-Match matches it
+	// is answered 304 Not Modified, without a body.
+	ETag func(Res) string
+	// AutoETag computes a weak ETag from the encoded response data for GET
+	// and HEAD (when ETag is not set), with the same 304 answer. The data is
+	// still produced and encoded on every request; what is saved is sending it.
+	AutoETag bool
+	// RateLimit limits how often each caller may call this endpoint (see
+	// PerMinute): 429 RATE_LIMITED with Retry-After past it.
+	RateLimit *RateLimitSpec
+	// RequireIfMatch refuses a request without an If-Match header with 428
+	// Precondition Required, before the handler runs: clients must say which
+	// version they change. The handler compares it with the current version
+	// (IfMatch) and returns ErrPreconditionFailed (412) when it differs.
+	RequireIfMatch bool
+}
+
+// appendFails adds errs to fails, skipping codes already declared.
+func appendFails(fails []*errs.Error, more ...*errs.Error) []*errs.Error {
+	out := append([]*errs.Error(nil), fails...)
+	for _, m := range more {
+		known := false
+		for _, f := range out {
+			known = known || f.Code == m.Code
+		}
+		if !known {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // Resp documents an extra success response, e.g. web.Resp[Draft](202, "saved as a draft").
@@ -140,7 +173,7 @@ func register[Req, Res any](r *Router, method, path string, e Endpoint[Req, Res]
 	if timeout == 0 {
 		timeout = r.core.requestTimeout
 	}
-	access := Access{Auth: e.Auth, Public: e.Public, Tenant: e.Tenant, Endpoint: e.Name}
+	access := Access{Auth: e.Auth, Public: e.Public, Tenant: e.Tenant, Endpoint: e.Name, RateLimit: e.RateLimit}
 	if access.Endpoint == "" {
 		access.Endpoint = method + " " + r.prefix + path
 	}
@@ -152,6 +185,18 @@ func register[Req, Res any](r *Router, method, path string, e Endpoint[Req, Res]
 	maxBody := e.MaxBodyBytes
 	if maxBody < 0 {
 		fail(fmt.Errorf("MaxBodyBytes must not be negative"))
+	}
+	etagOf, autoTag, requireIfMatch := e.ETag, e.AutoETag && e.ETag == nil, e.RequireIfMatch
+	if requireIfMatch {
+		e.Fails = appendFails(e.Fails, ErrPreconditionRequired, ErrPreconditionFailed)
+	}
+	var local *localLimiter
+	if e.RateLimit != nil {
+		if e.RateLimit.Rate <= 0 || e.RateLimit.Burst < 1 {
+			fail(fmt.Errorf("RateLimit needs a positive rate and burst (use web.PerMinute and the like)"))
+		}
+		e.Fails = appendFails(e.Fails, ErrRateLimited)
+		local = &localLimiter{spec: e.RateLimit}
 	}
 
 	var handler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -171,6 +216,12 @@ func register[Req, Res any](r *Router, method, path string, e Endpoint[Req, Res]
 			// Fail closed: a declared requirement must never be silently skipped.
 			WriteError(w, req, errAuthNotConfigured)
 			return
+		} else if local != nil {
+			// No security module: the declared limit still holds, by connection address.
+			if ok, wait := local.allow(req); !ok {
+				WriteError(w, req, RateLimitedError(wait))
+				return
+			}
 		}
 		if maxBody > 0 {
 			limitBody(w, req, maxBody)
@@ -221,6 +272,12 @@ func register[Req, Res any](r *Router, method, path string, e Endpoint[Req, Res]
 			}
 		}
 		ctx := req.Context()
+		if im := req.Header.Get("If-Match"); im != "" {
+			ctx = context.WithValue(ctx, ifMatchKey{}, im) // read by IfMatch; nothing is added when absent
+		} else if requireIfMatch {
+			WriteError(w, req, ErrPreconditionRequired)
+			return
+		}
 		if timeout > 0 {
 			var cancel context.CancelFunc
 			ctx, cancel = context.WithTimeout(ctx, timeout)
@@ -230,6 +287,25 @@ func register[Req, Res any](r *Router, method, path string, e Endpoint[Req, Res]
 		if err != nil {
 			WriteError(w, req, err)
 			return
+		}
+		if etagOf != nil || autoTag {
+			var tag string
+			readOnly := req.Method == http.MethodGet || req.Method == http.MethodHead
+			if etagOf != nil {
+				tag = quoteETag(etagOf(out))
+			} else if readOnly && !noBody {
+				if tag, err = autoETag(out); err != nil {
+					WriteError(w, req, errs.Internal(err))
+					return
+				}
+			}
+			if tag != "" && tag != `""` {
+				w.Header().Set("ETag", tag)
+				if readOnly && etagMatches(req.Header.Get("If-None-Match"), tag) {
+					w.WriteHeader(http.StatusNotModified)
+					return
+				}
+			}
 		}
 		if resp, ok := any(out).(Responder); ok {
 			if err := resp.Respond(w, req); err != nil {
@@ -255,7 +331,7 @@ func register[Req, Res any](r *Router, method, path string, e Endpoint[Req, Res]
 	route := &Route{
 		Name: e.Name, Summary: e.Summary, Description: e.Description, Tags: e.Tags,
 		Status: status, Req: reqT, Res: resT, Returns: e.Responses, Fails: e.Fails, Auth: e.Auth,
-		Deprecated: e.Deprecated, Since: e.Since, Version: r.defaults.version, Timeout: e.Timeout, Idempotent: e.Idempotent, Public: e.Public, Tenant: e.Tenant, Internal: e.Hidden, Generated: hasCodec || noInput, plan: plan, docs: docs,
+		Deprecated: e.Deprecated, Since: e.Since, Version: r.defaults.version, Timeout: e.Timeout, Idempotent: e.Idempotent, RateLimit: e.RateLimit, Public: e.Public, Tenant: e.Tenant, Internal: e.Hidden, Generated: hasCodec || noInput, plan: plan, docs: docs,
 	}
 	if annotate != nil {
 		annotate(route)

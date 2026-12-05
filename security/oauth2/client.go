@@ -29,6 +29,14 @@ type ClientConfig struct {
 	TokenURL     string
 	ClientID     string
 	ClientSecret string
+	// ClientSecretFunc, when set, is called for the secret at each token
+	// request instead of reading ClientSecret, so a rotated secret is picked
+	// up without a restart. With configuration, read it from a
+	// config.Dynamic, which follows secret rotation:
+	//
+	//	creds, _ := config.NewDynamic[PartnerAPI](cfg, "partner")
+	//	oauth2.ClientConfig{..., ClientSecretFunc: func() string { return creds.Get().ClientSecret }}
+	ClientSecretFunc func() string
 	// Scopes requested by the client-credentials grant.
 	Scopes []string
 	// Params are extra form fields (audience, resource).
@@ -41,6 +49,13 @@ type ClientConfig struct {
 	Client *http.Client
 	// AllowInsecure permits an http:// token URL (local development only).
 	AllowInsecure bool
+}
+
+func (c *ClientConfig) secret() string {
+	if c.ClientSecretFunc != nil {
+		return c.ClientSecretFunc()
+	}
+	return c.ClientSecret
 }
 
 func (c *ClientConfig) check() error {
@@ -99,7 +114,7 @@ func ClientCredentials(c ClientConfig) (TokenSource, error) {
 		for k, v := range c.Params {
 			form[k] = v
 		}
-		return requestToken(ctx, c.Client, c.TokenURL, c.ClientID, c.ClientSecret, c.AuthStyle, form)
+		return requestToken(ctx, c.Client, c.TokenURL, c.ClientID, c.secret(), c.AuthStyle, form)
 	}}, nil
 }
 
@@ -121,7 +136,7 @@ func RefreshToken(c ClientConfig, start Token) (TokenSource, error) {
 		if len(c.Scopes) > 0 {
 			form.Set("scope", strings.Join(c.Scopes, " "))
 		}
-		t, err := requestToken(ctx, c.Client, c.TokenURL, c.ClientID, c.ClientSecret, c.AuthStyle, form)
+		t, err := requestToken(ctx, c.Client, c.TokenURL, c.ClientID, c.secret(), c.AuthStyle, form)
 		if err != nil {
 			return Token{}, err
 		}

@@ -49,6 +49,11 @@ type Options struct {
 	// Client uses a ready client instead of connecting from the fields above.
 	// The store then does not close it.
 	Client goredis.UniversalClient
+
+	// creds follows rotation of a password from a secret manager
+	// (OptionsFromSection); stopRotation unregisters it.
+	creds        *liveCreds
+	stopRotation func()
 }
 
 // Store implements cache.Store over Redis.
@@ -56,6 +61,7 @@ type Store struct {
 	c      goredis.UniversalClient
 	prefix string
 	owns   bool
+	stop   func() // unregisters credential rotation
 
 	gets, hits, sets, deletes, errs atomic.Uint64
 }
@@ -65,6 +71,9 @@ type Store struct {
 // it); use Ping to fail fast instead.
 func New(o Options) (*Store, error) {
 	if o.Client != nil {
+		if o.stopRotation != nil {
+			o.stopRotation() // the application's own client has its own credentials
+		}
 		return &Store{c: o.Client, prefix: o.KeyPrefix}, nil
 	}
 	if len(o.Addrs) == 0 {
@@ -74,18 +83,22 @@ func New(o Options) (*Store, error) {
 	if o.Customize != nil {
 		o.Customize(uo)
 	}
-	return &Store{c: goredis.NewUniversalClient(uo), prefix: o.KeyPrefix, owns: true}, nil
+	return &Store{c: goredis.NewUniversalClient(uo), prefix: o.KeyPrefix, owns: true, stop: o.stopRotation}, nil
 }
 
 // UniversalOptions returns the go-redis options New connects with, to build a
 // client of your own from the same settings.
 func (o Options) UniversalOptions() *goredis.UniversalOptions {
-	return &goredis.UniversalOptions{
+	uo := &goredis.UniversalOptions{
 		Addrs: o.Addrs, MasterName: o.MasterName, Username: o.Username, Password: o.Password,
 		DB: o.DB, TLSConfig: o.TLS, PoolSize: o.PoolSize,
 		DialTimeout: dflt(o.DialTimeout, 5*time.Second), ReadTimeout: dflt(o.ReadTimeout, 3*time.Second),
 		WriteTimeout: dflt(o.WriteTimeout, 3*time.Second),
 	}
+	if o.creds != nil {
+		uo.CredentialsProvider = o.creds.get // a rotated password is used by new connections
+	}
+	return uo
 }
 
 func dflt(v, d time.Duration) time.Duration {
@@ -138,6 +151,9 @@ func (s *Store) Ping(ctx context.Context) error { return s.c.Ping(ctx).Err() }
 
 // Close releases the connections, if the store created them.
 func (s *Store) Close() error {
+	if s.stop != nil {
+		s.stop()
+	}
 	if s.owns {
 		return s.c.Close()
 	}

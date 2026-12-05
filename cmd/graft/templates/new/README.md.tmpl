@@ -53,7 +53,8 @@ graft health                  # probe the running app (/readyz)
 graft generate                # request binders/validators without reflection + API docs from your Go comments (commit graft_gen.go)
 graft doctor                  # wiring, config provenance (which source won), API checks
 graft doctor --profile prod   # production readiness: what production would report
-graft docs build              # docs/graft.api.json + docs/index.html (self-contained)
+graft docs build              # docs/graft.api.json + docs/index.html (self-contained) + docs/openapi.json
+graft export openapi          # openapi.json for gateways and generators (--version 3.1; --check in CI)
 graft docs diff old.json docs/graft.api.json   # breaking-change check for CI
 graft security check          # security findings for prod, secrets written in config files, govulncheck
 graft sbom --out sbom.json    # CycloneDX bill of materials of the release binary

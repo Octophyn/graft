@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"fmt"
+	"reflect"
 	"time"
 
 	"github.com/Octophyn/graft/errs"
@@ -24,6 +26,9 @@ type endpointMeta struct {
 	deprecated                        *Deprecation
 	timeout                           time.Duration
 	middleware                        []Middleware
+	etag                              any // func(Res) string, checked in Handle
+	autoETag, requireIfMatch          bool
+	rateLimit                         *RateLimitSpec
 }
 
 // Handle builds an Endpoint from a handler and options, so a method value can
@@ -45,8 +50,33 @@ func Handle[Req, Res any](run func(ctx context.Context, in Req) (Res, error), op
 		Public: m.public, Tenant: m.tenant, Deprecated: m.deprecated, Since: m.since,
 		Timeout: m.timeout, Idempotent: m.idempotent, StrictJSON: m.strictJSON,
 		Middleware: m.middleware, Hidden: m.hidden,
+		ETag: etagFunc[Res](m.etag), AutoETag: m.autoETag, RequireIfMatch: m.requireIfMatch, RateLimit: m.rateLimit,
 	}
 }
+
+func etagFunc[Res any](f any) func(Res) string {
+	if f == nil {
+		return nil
+	}
+	fn, ok := f.(func(Res) string)
+	if !ok {
+		panic(fmt.Sprintf("web: ETagFrom: the function takes %T, but the endpoint returns %s", f, reflect.TypeFor[Res]()))
+	}
+	return fn
+}
+
+// ETagFrom is Endpoint.ETag for Handle: the response's entity tag, from the
+// value the handler returns. Its type must match the endpoint's response type
+// (checked when the endpoint is built).
+func ETagFrom[Res any](f func(Res) string) EndpointOption {
+	return func(m *endpointMeta) { m.etag = f }
+}
+
+// AutoETag is Endpoint.AutoETag for Handle.
+func AutoETag() EndpointOption { return func(m *endpointMeta) { m.autoETag = true } }
+
+// RequireIfMatch is Endpoint.RequireIfMatch for Handle.
+func RequireIfMatch() EndpointOption { return func(m *endpointMeta) { m.requireIfMatch = true } }
 
 // Name sets Endpoint.Name.
 func Name(s string) EndpointOption { return func(m *endpointMeta) { m.name = s } }

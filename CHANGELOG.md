@@ -11,6 +11,62 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **Live credential rotation for Kafka, NATS, Redis and OAuth2 clients**
+  (`messaging/kafka`, `messaging/nats`, `cache/redis`, `security/oauth2`). A
+  rotated secret behind `sasl_password`, `sasl_oauth_client_secret` or the
+  `aws_*` keys (Kafka), `password` or `token` (NATS), or `password` (Redis) is
+  used by connections opened from then on, without a restart; open
+  connections keep working. A rotation that would change the Kafka SASL
+  mechanism or the kind of NATS credentials, or empty a Redis password, is
+  refused and logged. `oauth2.ClientConfig.ClientSecretFunc` and
+  `Provider.ClientSecretFunc` read the client secret at each token request.
+
+- **Per-endpoint rate limits** (`web`, `security`). `Endpoint.RateLimit:
+  web.PerMinute(5)` (also `PerSecond`, `PerHour`, `.WithBurst(n)`,
+  `.CountByIP()`, and the `web.RateLimit` option for `Handle`) is a token bucket
+  per caller: the authenticated identity, otherwise the client IP (IPv6 per
+  /64). Past it the answer is 429 `RATE_LIMITED` with `Retry-After`; refusals
+  are audited as `rate_limited`. The security module enforces it with its
+  client-IP rules (`security.rate_limit.trust_proxy_header`, `proxy_hops`);
+  without the module, `web` enforces it by the connection address. The limit
+  appears in the API descriptor (`behaviour.rate_limit`) and `RATE_LIMITED` in
+  the endpoint's declared errors. Limits are per instance. New API:
+  `RateLimitSpec`, `PerSecond`, `PerMinute`, `PerHour`, `RateLimit`,
+  `ErrRateLimited`, `Endpoint.RateLimit`, `Access.RateLimit`, `Route.RateLimit`,
+  `BehaviourDoc.RateLimit`.
+
+- **Conditional requests on endpoints** (`web`). `Endpoint.ETag` (a func of
+  the response, typically its version) sends an ETag with every successful
+  response and answers a matching `If-None-Match` on GET/HEAD with 304;
+  `Endpoint.AutoETag` does it with a weak tag over the encoded data (not the
+  envelope, whose request id changes). `Endpoint.RequireIfMatch` refuses a
+  request without `If-Match` with 428, and `web.IfMatch(ctx, current)` lets the
+  handler compare it with the current version and return
+  `web.ErrPreconditionFailed` (412) for optimistic concurrency. Comparison as
+  RFC 9110: weak for `If-None-Match`, strong for `If-Match`, `*` supported.
+  Options for `Handle`: `ETagFrom`, `AutoETag`, `RequireIfMatch`. New API:
+  those fields and options, `IfMatch`, `ErrPreconditionFailed`,
+  `ErrPreconditionRequired`.
+
+- **`web.Static`:** serves the files of an `fs.FS` (an `embed.FS` compiled
+  into the binary, or `os.DirFS`) under a prefix: content type, a strong ETag
+  from the content (304 on `If-None-Match`), `Range`, `HEAD`, precompressed
+  `.br`/`.gz` siblings when the client accepts them, `StaticSPA` for a
+  single-page application's client-side routes, `StaticCache` for
+  fingerprinted assets. No directory listings, dotfiles refused, paths cannot
+  leave the file system; public unless `StaticAuth`, which fails closed without
+  a security module. New API: `Static`, `StaticOption`, `StaticIndex`,
+  `StaticSPA`, `StaticCache`, `StaticDotfiles`, `StaticAuth`.
+
+- **`graft export openapi`:** writes the OpenAPI document the application's
+  docs offer for download, built from the same endpoint declarations, as
+  OpenAPI 3.0.3 (default) or 3.1 (`--version 3.1`: JSON Schema 2020-12
+  nullability). `--check` exits 1 when a committed file differs from what the
+  code describes, for CI. Both versions pass `openapi-spec-validator`.
+- **`graft docs build` (fix):** the command every `graft new` project's README
+  lists did not exist. It now writes `graft.api.json`, a self-contained
+  `index.html` and `openapi.json` (`--out docs`).
+
 - **`web` (behaviour): a global connection limit.** `server.max_connections`
   (default 10000, 0 for unlimited) caps the TCP connections a server holds
   open at once. Past it, new connections wait in the kernel's accept queue

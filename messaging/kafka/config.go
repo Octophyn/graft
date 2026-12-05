@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
@@ -128,9 +130,68 @@ func OptionsFromSection(c *config.Config, section string, log *slog.Logger) (Opt
 		return Options{}, fmt.Errorf("%s: %w", section, err)
 	}
 	if mech != nil {
-		o.Extra = append(o.Extra, kgo.SASL(mech))
+		rm := &rotatingMech{key: saslKey(cfg)}
+		rm.cur.Store(&mech)
+		o.Extra = append(o.Extra, kgo.SASL(rm))
+		o.rotating = rm
+		o.stopRotation = c.OnSecretRotation(func(config.SecretRotation) { rm.rebind(c, section, log) })
 	}
 	return o, nil
+}
+
+// rotatingMech is the configured SASL mechanism, replaced when a secret it is
+// built from (sasl_password, sasl_oauth_client_secret, aws_*) is rotated:
+// connections opened (or re-authenticated) from then on use the new
+// credentials, and the ones already open keep working.
+type rotatingMech struct {
+	mu  sync.Mutex
+	key string
+	cur atomic.Pointer[sasl.Mechanism]
+}
+
+// Name implements sasl.Mechanism.
+func (m *rotatingMech) Name() string { return (*m.cur.Load()).Name() }
+
+// Authenticate implements sasl.Mechanism.
+func (m *rotatingMech) Authenticate(ctx context.Context, host string) (sasl.Session, []byte, error) {
+	return (*m.cur.Load()).Authenticate(ctx, host)
+}
+
+func (m *rotatingMech) rebind(c *config.Config, section string, log *slog.Logger) {
+	if log == nil {
+		log = slog.Default()
+	}
+	cfg, err := config.Bind[Config](c, section)
+	if err != nil {
+		log.Error("kafka: rotated settings rejected; keeping the current credentials", "section", section, "error", err)
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key := saslKey(cfg)
+	if key == m.key {
+		return // the rotation was for another secret
+	}
+	mech, err := saslFrom(cfg)
+	switch {
+	case err != nil:
+		log.Error("kafka: the rotated credentials cannot be used; keeping the current ones", "section", section, "error", err)
+		return
+	case mech == nil || mech.Name() != m.Name():
+		log.Error("kafka: a rotation cannot change sasl_mechanism; restart to apply it", "section", section)
+		return
+	}
+	m.cur.Store(&mech)
+	m.key = key
+	log.Info("kafka: credentials rotated; new connections use them", "section", section)
+}
+
+// saslKey identifies the SASL settings, to tell a rotation of these
+// credentials from one of another secret.
+func saslKey(cfg Config) string {
+	return strings.Join([]string{cfg.SASLMechanism, cfg.SASLUsername, cfg.SASLPassword, cfg.SASLOAuthTokenURL,
+		cfg.SASLOAuthClientID, cfg.SASLOAuthClientSecret, strings.Join(cfg.SASLOAuthScopes, " "),
+		strings.Join(cfg.SASLOAuthExtensions, " "), cfg.AWSAccessKeyID, cfg.AWSSecretAccessKey, cfg.AWSSessionToken}, "\x00")
 }
 
 const mechanisms = "PLAIN, SCRAM-SHA-256, SCRAM-SHA-512, OAUTHBEARER or AWS_MSK_IAM"

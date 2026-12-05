@@ -49,6 +49,9 @@ If one thing is going to surprise a Spring developer it is the first row: there 
 | Resilience4j | `resilience`: timeout, retry, circuit breaker, bulkhead, rate limiter, hedging, fallback, load shedding | `e2e/resilience.go` |
 | Actuator | `actuator.Module()`: `/healthz`, `/readyz`, `/startupz`, Prometheus `/metrics`, `/_graft/info,beans,config,routes,loggers,pprof` | `e2e/app.go` |
 | Micrometer + OpenTelemetry agent | `otel.Module()`: spans for every request, SQL statement, transaction, job and message; `traceparent` propagated through database rows and message headers | `e2e/app.go` |
+| Bucket4j / Resilience4j `@RateLimiter` on a controller method | `Endpoint.RateLimit: web.PerMinute(5)` (per signed-in user, else per client IP; 429 `RATE_LIMITED` with `Retry-After`); `.CountByIP()` for login-style endpoints | `web/ratelimit.go` |
+| `ShallowEtagHeaderFilter`, `ResponseEntity.eTag(...)`, JPA `@Version` with `If-Match` | `Endpoint.AutoETag` or `Endpoint.ETag: func(n Note) string { return n.Version }` (304 on `If-None-Match`); `RequireIfMatch` plus `web.IfMatch(ctx, current)` and `web.ErrPreconditionFailed` (428/412) for optimistic concurrency | `web/conditional.go` |
+| `spring.web.resources.static-locations`, `ResourceHandlerRegistry` | `web.Static(r, "/app", fsys, web.StaticSPA("index.html"))`: an `embed.FS` in the binary or a directory, with ETags, precompressed files and SPA routing | `web/static.go` |
 | springdoc / Swagger UI | Graft Docs at `/_graft/docs` (with a try-it console) generated from the same declarations, and `graft.api.json` | `e2e/config/config.yaml` (`server.docs`) |
 | Spring Boot DevTools | `graft dev`: rebuild and restart on change, with a dev UI | `cmd/graft` |
 | start.spring.io | `graft new <name> --template rest\|grpc\|worker\|full` | `cmd/graft` |
@@ -267,7 +270,7 @@ Read this before estimating a migration.
 - **No view layer.** No Thymeleaf or other template rendering, no static-site hosting beyond what you serve yourself. Graft is for APIs.
 - **Spring Cloud, partly.** Secrets from Vault, AWS, GCP and Azure are built in (see the map). There is no config server, service discovery, gateway or Hystrix-style dashboard: resilience patterns and outbound HTTP exist; discovery and config distribution are your platform's job (Kubernetes, Consul, ...).
 - **No reactive stack.** Go's concurrency replaces WebFlux; a handler simply blocks on its goroutine.
-- **OpenAPI is an export, not the source.** Graft's own descriptor (`graft.api/v1`, a superset of what OpenAPI expresses) drives the docs site; an OpenAPI 3 document is offered for download from the docs (`server.docs.collection`) for Postman, Insomnia and other tools. There is no `graft export openapi` command yet.
+- **OpenAPI is an export, not the source.** Graft's own descriptor (`graft.api/v1`, a superset of what OpenAPI expresses) drives the docs site; an OpenAPI 3 document is offered for download from the docs (`server.docs.collection`) and written by `graft export openapi` (3.0 or 3.1, with `--check` to keep a committed copy fresh in CI), for gateways, generators, Postman and other tools.
 - **No bytecode-level extras:** no agent, no hot reload of a running JVM (`graft dev` rebuilds and swaps the process), no JMX.
 - **No client SDK or mock generation yet** (deliberately deferred).
 

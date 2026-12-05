@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"sync/atomic"
 	"time"
 
 	natsgo "github.com/nats-io/nats.go"
@@ -90,41 +91,85 @@ func OptionsFromSection(c *config.Config, section string) (Options, error) {
 	if err != nil {
 		return Options{}, err
 	}
-	connect, err := connectOptions(cfg)
+	connect, creds, err := connectOptions(cfg)
 	if err != nil {
 		return Options{}, fmt.Errorf("%s: %w", section, err)
 	}
-	return Options{URL: cfg.URL, Partitions: cfg.Partitions, SubjectPrefix: cfg.SubjectPrefix,
+	o := Options{URL: cfg.URL, Partitions: cfg.Partitions, SubjectPrefix: cfg.SubjectPrefix,
 		AckWait: cfg.AckWait, MaxAge: cfg.MaxAge, Replicas: cfg.Replicas, Memory: cfg.Memory,
-		PingInterval: cfg.PingInterval, MaxPingsOut: cfg.MaxPingsOut, Connect: connect}, nil
+		PingInterval: cfg.PingInterval, MaxPingsOut: cfg.MaxPingsOut, Connect: connect}
+	if creds != nil {
+		o.stopRotation = c.OnSecretRotation(func(config.SecretRotation) { creds.rebind(c, section) })
+	}
+	return o, nil
+}
+
+// liveCreds holds the password or token the connection authenticates with,
+// read at every (re)connection, and replaced when the secret it comes from is
+// rotated. The open connection is not affected; a server that drops it for the
+// old credentials is reconnected to with the new ones.
+type liveCreds struct {
+	cur atomic.Pointer[userPass]
+}
+
+type userPass struct{ user, password, token string }
+
+func (l *liveCreds) userInfo() (string, string) { p := l.cur.Load(); return p.user, p.password }
+func (l *liveCreds) authToken() string          { return l.cur.Load().token }
+
+func (l *liveCreds) rebind(c *config.Config, section string) {
+	cfg, err := config.Bind[Config](c, section)
+	if err != nil {
+		slog.Error("nats: rotated settings rejected; keeping the current credentials", "section", section, "error", err)
+		return
+	}
+	next, cur := userPass{cfg.User, cfg.Password, cfg.Token}, l.cur.Load()
+	switch {
+	case next == *cur:
+		return // the rotation was for another secret
+	case (next.token == "") != (cur.token == "") || (next.user == "") != (cur.user == "") ||
+		(next.user != "" && next.password == ""):
+		slog.Error("nats: a rotation cannot change the kind of credentials; restart to apply it", "section", section)
+		return
+	}
+	l.cur.Store(&next)
+	slog.Info("nats: credentials rotated; reconnections use them", "section", section)
 }
 
 // connectOptions turns the TLS and credential settings into nats.go options.
-func connectOptions(cfg Config) ([]natsgo.Option, error) {
+// A user and password or a token are read through the returned liveCreds at
+// each connection, so they can be rotated; creds files and NKey seed files are
+// read from disk at each connection already.
+func connectOptions(cfg Config) ([]natsgo.Option, *liveCreds, error) {
 	var opts []natsgo.Option
+	var creds *liveCreds
+	if cfg.Password != "" || cfg.Token != "" {
+		creds = &liveCreds{}
+		creds.cur.Store(&userPass{cfg.User, cfg.Password, cfg.Token})
+	}
 	files := tlsfiles.Files{CA: cfg.TLSCAFile, Cert: cfg.TLSCertFile, Key: cfg.TLSKeyFile, ServerName: cfg.TLSServerName}
 	if cfg.TLS || files.Set() {
 		tc, err := tlsfiles.Client(files)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		opts = append(opts, natsgo.Secure(tc))
 	}
 	kinds := 0
 	if cfg.User != "" || cfg.Password != "" {
 		if cfg.User == "" || cfg.Password == "" {
-			return nil, errors.New("user and password must be set together")
+			return nil, nil, errors.New("user and password must be set together")
 		}
 		kinds++
-		opts = append(opts, natsgo.UserInfo(cfg.User, cfg.Password))
+		opts = append(opts, natsgo.UserInfoHandler(creds.userInfo))
 	}
 	if cfg.Token != "" {
 		kinds++
-		opts = append(opts, natsgo.Token(cfg.Token))
+		opts = append(opts, natsgo.TokenHandler(creds.authToken))
 	}
 	if cfg.CredsFile != "" {
 		if _, err := os.Stat(cfg.CredsFile); err != nil {
-			return nil, fmt.Errorf("creds_file: %w", err)
+			return nil, nil, fmt.Errorf("creds_file: %w", err)
 		}
 		kinds++
 		opts = append(opts, natsgo.UserCredentials(cfg.CredsFile))
@@ -132,13 +177,13 @@ func connectOptions(cfg Config) ([]natsgo.Option, error) {
 	if cfg.NKeySeedFile != "" {
 		opt, err := natsgo.NkeyOptionFromSeed(cfg.NKeySeedFile)
 		if err != nil {
-			return nil, fmt.Errorf("nkey_seed_file: %w", err)
+			return nil, nil, fmt.Errorf("nkey_seed_file: %w", err)
 		}
 		kinds++
 		opts = append(opts, opt)
 	}
 	if kinds > 1 {
-		return nil, errors.New("set one kind of credentials: user and password, token, creds_file or nkey_seed_file")
+		return nil, nil, errors.New("set one kind of credentials: user and password, token, creds_file or nkey_seed_file")
 	}
-	return opts, nil
+	return opts, creds, nil
 }
