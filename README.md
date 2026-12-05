@@ -35,12 +35,20 @@ func main() {
 }
 ```
 
-> **Status: pre-release (`v0.0.x`).** Every module is released and versioned on
-> its own (the latest are `v0.0.2`, and `v0.0.3` for some; see
-> [Versions](#versions)). The v1 API of the core modules is reviewed and frozen
+> **Status: pre-release (`v0.1.0`).** Every module is released and versioned on
+> its own (all at `v0.1.0` today; see [Versions](#versions)). The v1 API of the
+> core modules is reviewed and frozen
 > in the repository (see [Stability](#stability)), and every integration is
 > tested against the real service it talks to (see [Development](#development)).
 > Still to come: an independent security review and a 24-hour soak.
+
+**See it in numbers:**
+- [Benchmarks](BENCHMARKS.md): against `net/http`, chi, Gin, Echo and Fiber,
+  with the method and every limit stated.
+- [Developer experience](DEVELOPER_EXPERIENCE.md): from `graft new` to
+  production, with real output and timings.
+- [Architecture](ARCHITECTURE.md): how it is built and where each claim is
+  proven by a test.
 
 ## Why Graft
 
@@ -165,6 +173,12 @@ messaging:
 
 ## Documentation
 
+- [`ARCHITECTURE.md`](ARCHITECTURE.md): the design, the request path, generated
+  code and how each part is verified.
+- [`BENCHMARKS.md`](BENCHMARKS.md): performance against other Go frameworks,
+  and how to reproduce it.
+- [`DEVELOPER_EXPERIENCE.md`](DEVELOPER_EXPERIENCE.md): building, testing,
+  shipping and operating a service, with real output.
 - [`MIGRATING_FROM_SPRING.md`](MIGRATING_FROM_SPRING.md): Spring Boot concepts
   mapped to Graft.
 - [`CHANGELOG.md`](CHANGELOG.md): changes in each release. `graft upgrade` finds
@@ -173,8 +187,8 @@ messaging:
 ## Versions
 
 Modules are versioned and tagged independently, with the directory as the tag
-prefix: `v0.0.2` is the core, `web/v0.0.2` the `web` module,
-`messaging/kafka/v0.0.3` the Kafka driver. A release covers only the modules
+prefix: `v0.1.0` is the core, `web/v0.1.0` the `web` module,
+`messaging/kafka/v0.1.0` the Kafka driver. A release covers only the modules
 that changed, so the versions of different modules differ; `go get
 github.com/Octophyn/graft/<module>@latest` takes the newest of each. Below
 `v1.0.0` no compatibility is promised; see [`CHANGELOG.md`](CHANGELOG.md) for
