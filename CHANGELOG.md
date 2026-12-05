@@ -11,6 +11,14 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **Transient and request-scoped components** (core `di`, `web`; experimental).
+  `graft.ProvideTransient(ctor)` (or `di.Transient()`) builds a new value at
+  every resolution; a `di.Factory[T]` parameter builds one per `New()`.
+  `di.WithScope(ctx)` and `di.Scoped(ctx, factory)` give one value per scope,
+  closed (`io.Closer`) when it ends; `web.RequestScope()` opens a scope per
+  request. `graft generate` recognises `ProvideTransient` and `di.Factory`.
+  Outside the v1 promise (`cmd/graft/unpromised.txt`).
+
 - **In-process typed events** (`events`, new module). `events.Publish(ctx,
   bus, ev)` and `events.Subscribe(bus, fn, opts...)`: synchronous subscribers
   in order with their errors returned; `Async()` on a bounded worker pool with

@@ -354,3 +354,39 @@ func Module() graft.Module { return graft.NewModule("app", graft.Provide(NewSvc)
 		t.Fatalf("%v", errs)
 	}
 }
+
+// A transient provider (graft.ProvideTransient) satisfies dependencies like
+// graft.Provide and gets a typed adapter; a di.Factory parameter is a wrapper.
+func TestWiringCheckUnderstandsTransientAndFactory(t *testing.T) {
+	dir := writeModule(t, map[string]string{"app.go": `package app
+
+import (
+	"github.com/Octophyn/graft"
+	"github.com/Octophyn/graft/di"
+)
+
+type UnitOfWork struct{}
+type Handlers struct{}
+type Report struct{}
+
+func NewUnitOfWork() *UnitOfWork                         { return &UnitOfWork{} }
+func NewHandlers(f di.Factory[*UnitOfWork]) *Handlers    { return &Handlers{} }
+func NewReport(u *UnitOfWork) *Report                    { return &Report{} }
+
+func Module() graft.Module {
+	return graft.NewModule("app",
+		graft.ProvideTransient(NewUnitOfWork),
+		graft.Provide(NewHandlers, NewReport),
+	)
+}
+`})
+	errs, _, gen := wirePackages(t, dir, ".")
+	if len(errs) != 0 {
+		t.Fatalf("%v", errs)
+	}
+	for _, want := range []string{"di.RegisterCtor(NewUnitOfWork,", "a[0].(di.Factory[*UnitOfWork])"} {
+		if !strings.Contains(gen["."], want) {
+			t.Errorf("generated file lacks %q:\n%s", want, gen["."])
+		}
+	}
+}

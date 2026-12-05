@@ -30,6 +30,7 @@ If one thing is going to surprise a Spring developer it is the first row: there 
 | `@ControllerAdvice`, `ResponseStatusException`, `ProblemDetail` | `errs.NotFound("CODE", "message")` and friends; every error is a failure envelope (`{"status":"failure","msg","code","request_id","trace_id","data"}`) with a stable `code` and the `request_id`. Declare what an endpoint can return in `Fails:` | `e2e/users.go` |
 | `@Component`, `@Service`, constructor injection | `graft.Provide(NewThing)`: the constructor's parameters are its dependencies, resolved by type | `e2e/greeter.go` |
 | `@Bean`, interface injection | `graft.ProvideAs[Interface](constructor)` | `e2e/greeter.go` |
+| `@Scope("prototype")`, `ObjectProvider<T>`, `@RequestScope` | `graft.ProvideTransient(ctor)` with a `di.Factory[T]` parameter (`New()` builds a fresh one); `web.RequestScope()` plus `di.Scoped(ctx, factory)` for one per request, closed at its end (experimental) | `di/scope.go` |
 | `@ConfigurationProperties`, `application.yml` | `graft.ProvideConfig[T]("section")`, a struct with `default:"..."` and `validate:"..."` tags | `e2e/greeter.go`, `e2e/config/` |
 | `@Profile`, `application-{profile}.yml` | `GRAFT_PROFILE=prod`, `config-prod.yaml` over `config.yaml` | `e2e/config/` |
 | `@PostConstruct`, `@PreDestroy`, `SmartLifecycle` | `graft.OnStart`, `graft.OnStop`, and `Start/Stop/Run` methods on a provided type | `e2e/greeter.go` |

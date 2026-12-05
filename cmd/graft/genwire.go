@@ -63,7 +63,7 @@ func (p *genPkg) scanWiring() {
 			}
 			pos := func(e ast.Node) token.Position { return p.fset.Position(e.Pos()) }
 			switch name {
-			case "Provide":
+			case "Provide", "ProvideTransient":
 				for _, a := range call.Args {
 					p.sites = append(p.sites, &site{pos: pos(a), file: f, pkg: p, kind: "provide", arg: a, adapt: true})
 				}
@@ -101,7 +101,7 @@ func wireCallee(fun ast.Expr, graft string) (string, ast.Expr) {
 		return "", nil
 	}
 	switch sel.Sel.Name {
-	case "Provide", "Supply", "Invoke":
+	case "Provide", "ProvideTransient", "Supply", "Invoke":
 		if idx != nil {
 			return "", nil
 		}
@@ -237,7 +237,7 @@ func (g *wireGraph) resolve(s *site) (fn *wireFn, known bool) {
 }
 
 // isInjectionWrapper reports whether a parameter type is one of the di package's
-// wrappers (di.Optional[T], di.All[T], di.Named[T], di.Lazy[T]), which are
+// wrappers (di.Optional[T], di.All[T], di.Named[T], di.Lazy[T], di.Factory[T]), which are
 // resolved by the container and may legitimately have no provider of T.
 func (g *wireGraph) isInjectionWrapper(fn *wireFn, e ast.Expr) bool {
 	ix, ok := e.(*ast.IndexExpr)
@@ -249,7 +249,7 @@ func (g *wireGraph) isInjectionWrapper(fn *wireFn, e ast.Expr) bool {
 		return false
 	}
 	switch sel.Sel.Name {
-	case "Optional", "All", "Named", "Lazy":
+	case "Optional", "All", "Named", "Lazy", "Factory":
 	default:
 		return false
 	}
@@ -265,7 +265,7 @@ func (g *wireGraph) signature(fn *wireFn) (requires []string, result string, ok 
 			return nil, "", false
 		}
 		if g.isInjectionWrapper(fn, f.Type) {
-			continue // di.Optional/All/Named/Lazy never need exactly one provider
+			continue // di.Optional/All/Named/Lazy/Factory never need exactly one provider
 		}
 		k, kok := g.typeKey(fn.pkg, fn.file, f.Type)
 		n := max(len(f.Names), 1)
