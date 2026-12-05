@@ -87,6 +87,7 @@ func init() { upgradeRules = append(upgradeRules, unpromisedRules(unpromisedTabl
 // the v1 promise (STABILITY.md).
 var preV1 = map[string]string{
 	graftPath + "/cache":      "cache",
+	graftPath + "/events":     "events",
 	graftPath + "/jobs":       "jobs",
 	graftPath + "/messaging":  "messaging",
 	graftPath + "/outbox":     "outbox",

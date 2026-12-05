@@ -93,6 +93,8 @@ replace github.com/Octophyn/graft/messaging/rabbitmq => ../messaging/rabbitmq
 
 replace github.com/Octophyn/graft/messaging/sqs => ../messaging/sqs
 
+replace github.com/Octophyn/graft/events => ../events
+
 replace github.com/Octophyn/graft/jobs => ../jobs
 
 replace (
@@ -108,6 +110,7 @@ require (
 	github.com/Octophyn/graft/cache v0.1.0
 	github.com/Octophyn/graft/cache/redis v0.0.0
 	github.com/Octophyn/graft/db v0.1.0
+	github.com/Octophyn/graft/events v0.0.0
 	github.com/Octophyn/graft/httpclient v0.0.0
 	github.com/Octophyn/graft/jobs v0.0.0
 	github.com/Octophyn/graft/messaging v0.1.0

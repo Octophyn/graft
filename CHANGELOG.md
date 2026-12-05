@@ -11,6 +11,13 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **In-process typed events** (`events`, new module). `events.Publish(ctx,
+  bus, ev)` and `events.Subscribe(bus, fn, opts...)`: synchronous subscribers
+  in order with their errors returned; `Async()` on a bounded worker pool with
+  backpressure, drained on shutdown; `AfterCommit()` delivered only when the
+  publisher's transaction commits (`events.Module(events.WithAfterCommit(db.AfterCommit))`).
+  Interface-typed subscribers receive every implementing event.
+
 - **Amazon SNS/SQS driver** (`messaging/sqs`, new module). A topic is an SNS
   FIFO topic and each group an SQS FIFO queue subscribed to it; the key is the
   FIFO message group (per-key order, never two of one key at once), and Graft's

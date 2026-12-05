@@ -8,6 +8,7 @@ use (
 	./cache/redis
 	./db
 	./e2e
+	./events
 	./httpclient
 	./integration
 	./jobs

@@ -89,6 +89,7 @@ Every import path starts with `github.com/Octophyn/graft`.
 | `security` | Authentication (JWT, OIDC, API keys, OAuth2 login, passkeys), authorization, CSRF, CORS, rate limits | **v1** |
 | `test` | In-process app testing helpers | **v1** |
 | `cache` (+ `cache/redis`) | Typed caches in memory or Redis (single server, Cluster, Sentinel), with a circuit breaker for the backend | pre-1.0 |
+| `events` | In-process typed events: synchronous, async, or after the transaction commits | pre-1.0 |
 | `jobs` | Durable background jobs, batches and a distributed scheduler on Postgres, MySQL 8.0.1+ or SQLite | pre-1.0 |
 | `messaging` (+ `kafka`, `nats`, `rabbitmq`, `sqs`) | Publish and consume on Kafka, NATS JetStream, RabbitMQ or Amazon SNS/SQS with retries and dead-lettering | pre-1.0 |
 | `outbox` | Publish events atomically with database writes; inbox for exactly-once effects | pre-1.0 |

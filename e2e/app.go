@@ -10,6 +10,8 @@ import (
 	"github.com/Octophyn/graft/actuator"
 	"github.com/Octophyn/graft/cache"
 	"github.com/Octophyn/graft/cache/redis"
+	"github.com/Octophyn/graft/db"
+	"github.com/Octophyn/graft/events"
 	"github.com/Octophyn/graft/httpclient"
 	"github.com/Octophyn/graft/jobs"
 	"github.com/Octophyn/graft/messaging"
@@ -45,6 +47,7 @@ func appOptions() []graft.Option {
 		httpclient.Module(),              // resilient outbound HTTP: retries, circuit breaker, tracing
 		cache.Module(redis.Driver()),     // typed in-process/remote caches with stampede protection
 		jobs.Module(),                    // durable background jobs + scheduler on the same database
+		events.Module(events.WithAfterCommit(db.AfterCommit)),                            // in-process typed events, optionally after commit
 		messaging.Module(kafka.Driver(), nats.Driver(), rabbitmq.Driver(), sqs.Driver()), // typed topics, consumers, retries + DLQ; messaging.driver picks memory (default), kafka, nats, rabbitmq or sqs
 		outbox.Module(), // publish events atomically with database writes; inbox for exactly-once effects
 		web.Module(),

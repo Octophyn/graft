@@ -62,6 +62,7 @@ ORDER=(
   cache
   cache/redis
   db
+  events
   resilience
   httpclient
   jobs
