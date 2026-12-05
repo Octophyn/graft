@@ -11,6 +11,15 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **Message codecs: protobuf and Avro** (`messaging/protobuf`,
+  `messaging/avro`, new modules). `protobuf.Codec[*pb.T]()` for generated
+  messages; `avro.Codec[T](schema)` for Avro with the schema in code; and
+  `avro.RegistryCodec[T](reg, subject, schema)` with a Confluent-compatible
+  schema registry: registration on first publish, the standard wire format,
+  and schema resolution between writer and reader schemas.
+  `avro.RegistryFromSection` reads `url`, credentials (secret references) and
+  requires https.
+
 - **`graft mock`** (CLI). Serves an application's API from its description
   (built from the app, or `--descriptor graft.api.json`), with responses built
   from documented examples in the real envelope, declared errors on request

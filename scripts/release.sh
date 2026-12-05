@@ -67,8 +67,10 @@ ORDER=(
   httpclient
   jobs
   messaging
+  messaging/avro
   messaging/kafka
   messaging/nats
+  messaging/protobuf
   messaging/rabbitmq
   messaging/sqs
   otel
