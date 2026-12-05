@@ -36,6 +36,7 @@ type entry struct {
 	sched   Schedule
 	enqueue func(ctx context.Context, unique string) error
 	catchUp bool
+	all     int // CatchUpAll: replay up to this many missed ticks
 	overlap bool
 	next    time.Time
 }
@@ -53,6 +54,19 @@ type ScheduleOption func(*entry)
 // default is to skip missed ticks.
 func CatchUp() ScheduleOption { return func(e *entry) { e.catchUp = true } }
 
+// CatchUpAll makes the scheduler replay every tick missed while the
+// application was down, oldest first, up to max of the most recent ones (for
+// schedules where each tick stands for a period of work, such as an hourly
+// export). It needs AllowOverlap: otherwise a replayed tick is skipped while
+// the one before it is still queued. Without CatchUp or CatchUpAll, missed
+// ticks are skipped.
+func CatchUpAll(max int) ScheduleOption {
+	if max < 1 {
+		max = -1 // refused by Add (0 means "not set")
+	}
+	return func(e *entry) { e.catchUp, e.all = true, max }
+}
+
 // AllowOverlap lets a new tick enqueue even if the previous run has not
 // finished. The default skips a tick while the last one is still queued or
 // running.
@@ -68,6 +82,9 @@ func Add[T any](s *Scheduler, name string, sched Schedule, job Job[T], payload T
 	e := &entry{name: name, sched: sched}
 	for _, o := range opts {
 		o(e)
+	}
+	if err := e.check(); err != nil {
+		return err
 	}
 	e.enqueue = func(ctx context.Context, unique string) error {
 		_, err := job.Enqueue(ctx, s.q, payload, Unique(unique))
@@ -99,6 +116,9 @@ func AddBatch(s *Scheduler, name string, sched Schedule, build func() *Batch, op
 	for _, o := range opts {
 		o(e)
 	}
+	if err := e.check(); err != nil {
+		return err
+	}
 	e.enqueue = func(ctx context.Context, unique string) error {
 		_, err := build().Enqueue(ctx, s.q, BatchKey(unique))
 		return err
@@ -111,6 +131,13 @@ func AddBatch(s *Scheduler, name string, sched Schedule, build func() *Batch, op
 		}
 	}
 	s.entries = append(s.entries, e)
+	return nil
+}
+
+func (e *entry) check() error {
+	if e.all != 0 && (e.all < 1 || !e.overlap) {
+		return fmt.Errorf("jobs: schedule %q: CatchUpAll needs a max of at least 1 and AllowOverlap", e.name)
+	}
 	return nil
 }
 
@@ -258,8 +285,9 @@ func (s *Scheduler) claimTickMySQL(ctx context.Context, name string, tick time.T
 	return false, err
 }
 
-// catchUp fires the latest missed tick once, if the schedule has run before
-// and at least one tick has passed since.
+// catchUp fires the latest missed tick once (CatchUp), or up to e.all of the
+// most recent missed ticks in order (CatchUpAll), if the schedule has run
+// before and at least one tick has passed since.
 func (s *Scheduler) catchUp(ctx context.Context, e *entry, now time.Time) {
 	type row struct{ LastTick time.Time }
 	qctx, cancel := context.WithTimeout(ctx, opTimeout(s.cfg))
@@ -268,12 +296,19 @@ func (s *Scheduler) catchUp(ctx context.Context, e *entry, now time.Time) {
 	if err != nil {
 		return // never ran (or unreadable): there is nothing to catch up on
 	}
-	var latest time.Time
+	keep := max(e.all, 1)
+	var missed []time.Time // the most recent keep ticks, oldest first
 	for t := e.sched.Next(r.LastTick); !t.IsZero() && !t.After(now); t = e.sched.Next(t) {
-		latest = t
+		if missed = append(missed, t); len(missed) > keep {
+			missed = missed[1:]
+		}
 	}
-	if !latest.IsZero() {
-		s.log.Info("catching up a missed schedule tick", "schedule", e.name, "tick", latest)
-		s.fire(ctx, e, latest)
+	if len(missed) > 1 {
+		s.log.Info("catching up missed schedule ticks", "schedule", e.name, "ticks", len(missed), "from", missed[0], "to", missed[len(missed)-1])
+	} else if len(missed) == 1 {
+		s.log.Info("catching up a missed schedule tick", "schedule", e.name, "tick", missed[0])
+	}
+	for _, t := range missed {
+		s.fire(ctx, e, t)
 	}
 }

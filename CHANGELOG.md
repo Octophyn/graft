@@ -11,6 +11,18 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **Job priorities and a misfire policy** (`jobs`). `jobs.Priority(n)` on
+  enqueue and `jobs.DefaultPriority(n)` on `Define` (batch members too):
+  workers claim due jobs by priority, then due time; `Info.Priority` shows it.
+  A `priority` column (and a `(status, priority, run_at)` index) is added to
+  existing `graft_jobs` tables at startup; queued jobs get 0.
+  `jobs.CatchUpAll(max)` (with `AllowOverlap`) replays up to `max` missed
+  ticks after downtime, oldest first, besides `CatchUp` (the latest one) and
+  the default (skip).
+- **Fix** (`jobs`): instances starting together on a new or older database no
+  longer fail with a duplicate-key error from concurrent `CREATE TABLE`,
+  `CREATE INDEX` or column upgrades (seen on Postgres and MySQL).
+
 - **Repository filtering and sorting** (`db`). `Repository.FindBy(ctx,
   db.Query{Where, Sort, Page})` and `CountBy(ctx, conds...)` with conditions
   `Eq`, `Ne`, `Lt`, `Le`, `Gt`, `Ge`, `In`, `Like`, `Contains`, `IsNull`,
