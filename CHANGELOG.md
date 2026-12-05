@@ -11,6 +11,15 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **Repository filtering and sorting** (`db`). `Repository.FindBy(ctx,
+  db.Query{Where, Sort, Page})` and `CountBy(ctx, conds...)` with conditions
+  `Eq`, `Ne`, `Lt`, `Le`, `Gt`, `Ge`, `In`, `Like`, `Contains`, `IsNull`,
+  `NotNull`, `And`, `Or` and orders `Asc`/`Desc`, then by ID for stable pages.
+  Columns are checked against the repository's mapping (`ErrInvalidQuery`,
+  400) and values are always bound, so request input cannot inject SQL.
+  `db.ParseSort("-created_at,name", allowed...)` reads a sort parameter,
+  accepting only the columns you list. Tenant scoping applies as for `Find`.
+
 - **Test data factories that persist** (`test`, `db/dbtest`). `Factory.With`
   returns a variant ("trait") that applies its mutators to every value and
   shares the parent's sequence. `dbtest.Create(t, ctx, repo, factory, ...)` and
