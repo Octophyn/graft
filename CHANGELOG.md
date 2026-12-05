@@ -18,7 +18,12 @@ here, and `graft upgrade` reports the ones it can detect in your code.
   schema registry: registration on first publish, the standard wire format,
   and schema resolution between writer and reader schemas.
   `avro.RegistryFromSection` reads `url`, credentials (secret references) and
-  requires https.
+  requires https. Built on `github.com/linkedin/goavro/v2`; every message is
+  validated against its writer's schema before decoding (lengths and counts
+  within the bytes received, no integer overflow, bounded nesting, 16 MiB at
+  most), so a crafted message cannot make a consumer allocate or loop out of
+  proportion to its size. `hamba/avro` was not used: it has unfixed
+  advisories of that kind (GO-2026-5046, -5047, -5048).
 
 - **`graft mock`** (CLI). Serves an application's API from its description
   (built from the app, or `--descriptor graft.api.json`), with responses built

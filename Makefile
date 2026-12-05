@@ -94,6 +94,7 @@ fuzz:
 	cd web/ws && go test -run='^$$' -fuzz=FuzzReadMessage -fuzztime=$(FUZZTIME) .
 	cd security && go test -run='^$$' -fuzz=FuzzJWTVerify -fuzztime=$(FUZZTIME) .
 	cd config && go test -run='^$$' -fuzz=FuzzBind -fuzztime=$(FUZZTIME) .
+	cd messaging/avro && go test -run='^$$' -fuzz=FuzzDecode -fuzztime=$(FUZZTIME) .
 
 # Known vulnerabilities in dependencies and the standard library (needs network).
 vuln:
