@@ -11,6 +11,21 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **Security audit events and brute-force lockout** (`security`, experimental).
+  Every guard denial is an `AuditEvent` (subject, tenant, IP, endpoint,
+  request and trace ids, reason) given to `WithAuditSink` sinks as well as
+  logged; `Security.Audit` records the application's own (login, logout,
+  role changes). `Security.Lockout()` locks accounts and IPs after repeated
+  failed logins (`security.lockout`, on by default: 5 per account, 50 per IP
+  in 15 minutes, doubling locks up to 24 hours), answering 429 `LOCKED_OUT`
+  with `Retry-After`; the guard applies it to API keys, Basic auth and custom
+  authenticators (not to tokens). `WithLockoutStore` shares the state.
+- **Behaviour change** (`security`): a client IP that fails API-key or Basic
+  authentication 50 times within 15 minutes is now locked out for 15 minutes
+  (`security.lockout.enabled: false` restores the old behaviour). Behind a
+  proxy, set `security.rate_limit.trust_proxy_header` so clients are told
+  apart.
+
 - **Response caching** (`web`, experimental). `Endpoint.Cache:
   web.CacheFor(ttl)` (and the `web.Cache` option) answers repeated GETs from a
   cache after authorization and validation; the key includes the tenant and,

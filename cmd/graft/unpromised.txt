@@ -45,13 +45,40 @@ github.com/Octophyn/graft/di	Scoped	experimental	transient and scoped components
 github.com/Octophyn/graft/di	Transient	experimental	transient and scoped components may change in a minor release.
 github.com/Octophyn/graft/di	Unlisted	internal	for the graft package; not part of the stable API.
 github.com/Octophyn/graft/di	WithScope	experimental	transient and scoped components may change in a minor release.
+github.com/Octophyn/graft/security	AuditAuthenticationFailed	experimental	audit events may change in a minor release.
+github.com/Octophyn/graft/security	AuditAuthenticationUnavailable	experimental	audit events may change in a minor release.
+github.com/Octophyn/graft/security	AuditCSRFRejected	experimental	audit events may change in a minor release.
+github.com/Octophyn/graft/security	AuditEvent	experimental	audit events may change in a minor release.
+github.com/Octophyn/graft/security	AuditForbidden	experimental	audit events may change in a minor release.
+github.com/Octophyn/graft/security	AuditGrantsUnavailable	experimental	audit events may change in a minor release.
+github.com/Octophyn/graft/security	AuditLockedOut	experimental	audit events may change in a minor release.
+github.com/Octophyn/graft/security	AuditLockedOutRequestRefused	experimental	audit events may change in a minor release.
+github.com/Octophyn/graft/security	AuditLoginFailed	experimental	audit events may change in a minor release.
+github.com/Octophyn/graft/security	AuditLoginSucceeded	experimental	audit events may change in a minor release.
+github.com/Octophyn/graft/security	AuditLogout	experimental	audit events may change in a minor release.
+github.com/Octophyn/graft/security	AuditPolicyDenied	experimental	audit events may change in a minor release.
+github.com/Octophyn/graft/security	AuditRateLimited	experimental	audit events may change in a minor release.
+github.com/Octophyn/graft/security	AuditRoleChanged	experimental	audit events may change in a minor release.
+github.com/Octophyn/graft/security	AuditSink	experimental	audit events may change in a minor release.
+github.com/Octophyn/graft/security	AuditSinkFunc	experimental	audit events may change in a minor release.
+github.com/Octophyn/graft/security	AuditSourceNotAllowed	experimental	audit events may change in a minor release.
+github.com/Octophyn/graft/security	AuditUnauthenticated	experimental	audit events may change in a minor release.
+github.com/Octophyn/graft/security	Config.Lockout	experimental	brute-force lockout may change in a minor release.
+github.com/Octophyn/graft/security	ErrLockedOut	experimental	brute-force lockout may change in a minor release.
 github.com/Octophyn/graft/security	Flow	experimental	implementing a Flow means mounting plain protocol handlers, which only Graft's own modules can do today (web.Router.Handle is Internal); Flow, WithFlows and WriteEstablished stay outside the promise until there is a public API for protocol endpoints. The flows Graft ships may be used.
 github.com/Octophyn/graft/security	LinkSender	experimental	the magic link is a Flow, and goes with it (see Flow).
 github.com/Octophyn/graft/security	LinkSenderFunc	experimental	like LinkSender: the magic link is a Flow, and goes with it (see Flow).
+github.com/Octophyn/graft/security	Lockout	experimental	brute-force lockout may change in a minor release.
+github.com/Octophyn/graft/security	LockoutConfig	experimental	brute-force lockout may change in a minor release.
+github.com/Octophyn/graft/security	LockoutStore	experimental	brute-force lockout may change in a minor release.
 github.com/Octophyn/graft/security	MagicLinkConfig	experimental	like LinkSender: the magic link is a Flow, and goes with it (see Flow).
 github.com/Octophyn/graft/security	New	experimental	the parameters follow what the module wires together and may change in a minor release; use Module.
 github.com/Octophyn/graft/security	NewMagicLink	experimental	like LinkSender: the magic link is a Flow, and goes with it (see Flow).
+github.com/Octophyn/graft/security	Security.Audit	experimental	audit events may change in a minor release.
+github.com/Octophyn/graft/security	Security.Lockout	experimental	brute-force lockout may change in a minor release.
+github.com/Octophyn/graft/security	WithAuditSink	experimental	audit events may change in a minor release.
 github.com/Octophyn/graft/security	WithFlows	experimental	like Flow: implementing a Flow means mounting plain protocol handlers, which only Graft's own modules can do today (web.Router.Handle is Internal); Flow, WithFlows and WriteEstablished stay outside the promise until there is a public API for protocol endpoints. The flows Graft ships may be used.
+github.com/Octophyn/graft/security	WithLockoutStore	experimental	brute-force lockout may change in a minor release.
 github.com/Octophyn/graft/security	WriteEstablished	experimental	like Flow: implementing a Flow means mounting plain protocol handlers, which only Graft's own modules can do today (web.Router.Handle is Internal); Flow, WithFlows and WriteEstablished stay outside the promise until there is a public API for protocol endpoints. The flows Graft ships may be used.
 github.com/Octophyn/graft/security	WriteEstablishedStatus	experimental	like Flow: implementing a Flow means mounting plain protocol handlers, which only Graft's own modules can do today (web.Router.Handle is Internal); Flow, WithFlows and WriteEstablished stay outside the promise until there is a public API for protocol endpoints. The flows Graft ships may be used.
 github.com/Octophyn/graft/web	BadForm	internal	support for code generated by graft generate; not part of the stable API. Regenerate after upgrading.
