@@ -11,6 +11,12 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **`graft graph`** (CLI). Prints the application's dependency graph (every
+  component and what it is built from, as wired at startup, without starting
+  the app) as text, Graphviz `dot`, `mermaid` or `json`, with lifecycle
+  components marked. `--focus Type` keeps one component with its dependencies
+  and dependents.
+
 - **Job priorities and a misfire policy** (`jobs`). `jobs.Priority(n)` on
   enqueue and `jobs.DefaultPriority(n)` on `Define` (batch members too):
   workers claim due jobs by priority, then due time; `Info.Priority` shows it.

@@ -90,6 +90,9 @@ Usage:
   graft docs diff <old.json> <new.json> [--fail-on breaking|warning|none] [--format text|json]
         Compare two API descriptors. Exits 1 when changes at or above --fail-on
         exist (default: breaking).
+  graft graph [pkg] [--format text|dot|mermaid|json] [--focus Type] [--out file]
+        The dependency graph of the app's components, as wired at startup;
+        dot for Graphviz, mermaid for Markdown.
   graft doctor [pkg] [--profile prod] [--fail-on warning|error|none]
         Build the app without starting it and report its wiring, configuration
         (with the source of every value) and API health checks.
@@ -208,6 +211,8 @@ func main() {
 		err = cmdCall(args)
 	case "export":
 		err = cmdExport(args)
+	case "graph":
+		err = cmdGraph(args)
 	case "secret":
 		err = cmdSecret(args)
 	case "password":
