@@ -16,6 +16,9 @@ type Schedule interface {
 
 // Every fires on a fixed interval aligned to the Unix epoch, so every instance
 // computes the same instants (and the scheduler can fire each exactly once).
+// It is a fixed rate: ticks do not wait for the previous run (a tick is
+// skipped while it is still queued or running, unless AllowOverlap). For a
+// pause between runs, use FixedDelay.
 func Every(d time.Duration) Schedule {
 	if d < time.Second {
 		panic("jobs: Every needs an interval of at least one second")
@@ -24,6 +27,27 @@ func Every(d time.Duration) Schedule {
 }
 
 type every time.Duration
+
+// FixedDelay runs the job d after the previous run finished (succeeded, or
+// went dead after its retries), however long that run took: for work that
+// must never overlap and should pause between runs, such as polling a slow
+// upstream. The first run is at startup if the schedule has no run yet.
+//
+// Only Add accepts it (not AddBatch), without CatchUp, CatchUpAll or
+// AllowOverlap. The previous run is found as the newest job of that job name
+// enqueued since the schedule's last fire, so do not also enqueue the job by
+// hand.
+func FixedDelay(d time.Duration) Schedule {
+	if d < time.Second {
+		panic("jobs: FixedDelay needs a delay of at least one second")
+	}
+	return fixedDelay(d)
+}
+
+type fixedDelay time.Duration
+
+// Next is the earliest the following run can start: d after t.
+func (f fixedDelay) Next(t time.Time) time.Time { return t.Add(time.Duration(f)) }
 
 func (e every) Next(t time.Time) time.Time {
 	d := int64(e)

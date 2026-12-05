@@ -97,14 +97,42 @@ func (o *Outbox) Start(ctx context.Context) error {
 		return nil
 	}
 	for _, ddl := range []string{o.types(outboxDDL), o.types(inboxDDL), o.types(leaseDDL)} {
-		if _, err := o.d.Exec(ctx, ddl); err != nil {
+		// Instances starting together race on CREATE TABLE IF NOT EXISTS
+		// (Postgres can fail one with a duplicate key on its catalog): a
+		// failure is fine if the table exists afterwards.
+		if _, err := o.d.Exec(ctx, ddl); err != nil && !o.tableExists(ctx, ddl) {
 			return fmt.Errorf("outbox: creating tables: %w", err)
 		}
 	}
 	if err := o.createIndex(ctx); err != nil {
-		return fmt.Errorf("outbox: creating tables: %w", err)
+		if ok, _ := o.indexExists(ctx); !ok {
+			return fmt.Errorf("outbox: creating tables: %w", err)
+		}
 	}
 	return nil
+}
+
+// tableExists reports whether the table a CREATE TABLE statement creates exists.
+func (o *Outbox) tableExists(ctx context.Context, ddl string) bool {
+	name := strings.Fields(strings.TrimPrefix(ddl, "CREATE TABLE IF NOT EXISTS "))[0]
+	_, err := o.d.Exec(ctx, "SELECT 1 FROM "+name+" WHERE 1 = 0")
+	return err == nil
+}
+
+// indexExists reports whether the relay's index exists.
+func (o *Outbox) indexExists(ctx context.Context) (bool, error) {
+	var stmt string
+	switch o.d.Dialect().Name() {
+	case "mysql":
+		stmt = "SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'graft_outbox' AND index_name = 'graft_outbox_pending'"
+	case "postgres":
+		stmt = "SELECT COUNT(*) FROM pg_indexes WHERE schemaname = current_schema() AND indexname = 'graft_outbox_pending'"
+	default:
+		stmt = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'graft_outbox_pending'"
+	}
+	var n int
+	err := o.d.QueryRow(ctx, stmt).Scan(&n)
+	return err == nil && n > 0, err
 }
 
 // types adapts the DDL to MySQL: TEXT holds only 64 KB there (a message body
@@ -123,12 +151,8 @@ func (o *Outbox) createIndex(ctx context.Context) error {
 		_, err := o.d.Exec(ctx, outboxIndexDDL)
 		return err
 	}
-	var n int
-	if err := o.d.QueryRow(ctx, "SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'graft_outbox' AND index_name = 'graft_outbox_pending'").Scan(&n); err != nil {
+	if ok, err := o.indexExists(ctx); err != nil || ok {
 		return err
-	}
-	if n > 0 {
-		return nil
 	}
 	_, err := o.d.Exec(ctx, "CREATE INDEX graft_outbox_pending ON graft_outbox (published_at, created_at)")
 	return err

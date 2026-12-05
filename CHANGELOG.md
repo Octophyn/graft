@@ -11,6 +11,15 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **Fixed-delay schedules** (`jobs`). `jobs.Add(s, name, jobs.FixedDelay(d),
+  job, payload)` enqueues the next run `d` after the previous one finished
+  (done or dead), never while it is queued or running; coordinated across
+  instances in one transaction. `Every` and cron stay fixed-rate.
+
+- **Fix** (`outbox`): replicas starting together on an empty database no
+  longer fail with a duplicate-key error from concurrent `CREATE TABLE` or
+  `CREATE INDEX` (seen on Postgres and MySQL), as fixed for `jobs`.
+
 - **`graft graph`** (CLI). Prints the application's dependency graph (every
   component and what it is built from, as wired at startup, without starting
   the app) as text, Graphviz `dot`, `mermaid` or `json`, with lifecycle
