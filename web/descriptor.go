@@ -107,9 +107,14 @@ type BehaviourDoc struct {
 
 // BodyDoc describes an endpoint's request body.
 type BodyDoc struct {
-	ContentType string     `json:"content_type"`
-	Type        string     `json:"type"`
-	Fields      []FieldDoc `json:"fields,omitempty"`
+	ContentType string `json:"content_type"`
+	// Formats are the other media types the body is accepted in
+	// (Router.RegisterDecoder), with the same fields.
+	//
+	// Experimental: request decoders may change in a minor release.
+	Formats []string   `json:"formats,omitempty"`
+	Type    string     `json:"type"`
+	Fields  []FieldDoc `json:"fields,omitempty"`
 }
 
 // ResponseDoc describes one response of an endpoint.
@@ -119,6 +124,11 @@ type ResponseDoc struct {
 	Description string `json:"description,omitempty"`
 	Kind        string `json:"kind"`                   // success | extra
 	ContentType string `json:"content_type,omitempty"` // set when it is not the default JSON, e.g. text/event-stream
+	// Formats are the other media types the envelope is offered in
+	// (Router.RegisterEncoder), chosen by the Accept header.
+	//
+	// Experimental: request decoders may change in a minor release.
+	Formats []string `json:"formats,omitempty"`
 }
 
 // FieldDoc describes a parameter or a body/object field.
@@ -215,6 +225,7 @@ func (r *Router) describe(app AppDoc, cfg Config) (*Descriptor, *descBuilder) {
 		bodyCap:  cfg.MaxBodyBytes,
 		goNameOf: map[string]reflect.Type{},
 	}
+	b.ext = r.core.ext.Load()
 	d := &Descriptor{Schema: SchemaVersion, App: app, Types: b.types, Endpoints: []EndpointDoc{}}
 	for _, rt := range r.Routes() {
 		if rt.Internal {
@@ -242,6 +253,7 @@ func (b *descBuilder) errorCatalog() []ErrorDoc {
 }
 
 type descBuilder struct {
+	ext      *extensions // the router's registered formats
 	types    map[string]*TypeDoc
 	byType   map[reflect.Type]string
 	goNameOf map[string]reflect.Type
@@ -302,6 +314,9 @@ func (b *descBuilder) endpoint(rt Route) EndpointDoc {
 				ct = "multipart/form-data" // a Form accepts application/x-www-form-urlencoded too
 			}
 			body := &BodyDoc{ContentType: ct}
+			if p.form == nil && !p.stream {
+				body.Formats = b.ext.acceptedBodyTypes(p.bodyType)[1:]
+			}
 			if !p.stream { // a stream's parts are read one by one: there is no schema
 				body.Type = b.typeRef(p.bodyType)
 			}
@@ -327,6 +342,13 @@ func (b *descBuilder) endpoint(rt Route) EndpointDoc {
 	success := ResponseDoc{Status: rt.Status, Kind: "success"}
 	if rt.Res != emptyType {
 		success.Type = b.typeRef(rt.Res)
+	}
+	if b.ext != nil && !rt.Res.Implements(reflect.TypeFor[Responder]()) {
+		for _, e := range b.ext.encoders {
+			if handles(e.enc, rt.Res) {
+				success.Formats = append(success.Formats, e.mediaType)
+			}
+		}
 	}
 	var describedExtra []ResponseInfo
 	if len(rt.docs) > 0 {

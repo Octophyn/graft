@@ -52,6 +52,9 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 	if status >= 500 {
 		recordCause(w, err) // the envelope says "internal error"; the access log says why
 	}
+	if writeFailureIn(w, r, status, e.Code, e.Message, errorData(e)) {
+		return
+	}
 	writeEnvelope(w, r, status, StatusFailure, e.Code, e.Message, errorData(e))
 }
 

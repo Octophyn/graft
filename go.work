@@ -36,4 +36,6 @@ use (
 	./tenancy
 	./test
 	./web
+	./web/msgpack
+	./web/protobuf
 )

@@ -11,6 +11,21 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **Request formats and MessagePack/protobuf** (`web`, new modules
+  `web/msgpack` and `web/protobuf`; experimental). `Router.RegisterDecoder`
+  and `Router.RegisterFormat` read request bodies in other media types by
+  `Content-Type` (415 `UNSUPPORTED_MEDIA_TYPE` now lists what is accepted
+  when formats are registered); `web.TypedFormat` limits a format to the types
+  it handles; failure envelopes use a registered format when `Accept` prefers
+  it (JSON otherwise, as before); `BodyDoc.Formats` and `ResponseDoc.Formats`
+  put the media types in the descriptor, Graft Docs and OpenAPI.
+  `msgpack.Module()`: MessagePack converted from and to the endpoint's JSON,
+  so the shape can never differ (no third-party dependency; the decoder is
+  bounded and fuzzed). `protobuf.Module()`: generated messages in a
+  `graft.web.v1.Envelope` (`envelope.proto`), with `DecodeEnvelope`,
+  `Unpack` and `Failure` for Go clients. These modules need the `web` release
+  that adds `RegisterFormat`.
+
 - **`graft arch`** (CLI). Architecture rules over the import graph, in
   `graft.arch.yaml`: `features` (features kept apart, with `public`
   packages), `layers` (each imports only the layers below; `strict` for the

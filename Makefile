@@ -92,6 +92,7 @@ fuzz:
 	cd web && go test -run='^$$' -fuzz=FuzzCursorDecode -fuzztime=$(FUZZTIME) .
 	cd web && go test -run='^$$' -fuzz=FuzzSortKeys -fuzztime=$(FUZZTIME) .
 	cd web/ws && go test -run='^$$' -fuzz=FuzzReadMessage -fuzztime=$(FUZZTIME) .
+	cd web/msgpack && go test -run='^$$' -fuzz=FuzzToJSON -fuzztime=$(FUZZTIME) .
 	cd security && go test -run='^$$' -fuzz=FuzzJWTVerify -fuzztime=$(FUZZTIME) .
 	cd config && go test -run='^$$' -fuzz=FuzzBind -fuzztime=$(FUZZTIME) .
 	cd messaging/avro && go test -run='^$$' -fuzz=FuzzDecode -fuzztime=$(FUZZTIME) .

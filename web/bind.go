@@ -266,6 +266,16 @@ func decodeBody(r *http.Request, dst any, strict bool) error {
 	if ct := r.Header.Get("Content-Type"); ct != "" {
 		mt, _, err := mime.ParseMediaType(ct)
 		if err != nil || (mt != "application/json" && !strings.HasSuffix(mt, "+json")) {
+			if err == nil {
+				if derr, ok := decodeOther(r, mt, dst, strict); ok {
+					return derr
+				}
+			}
+			if x := extOf(r); x != nil && len(x.decoders) > 0 {
+				accepted := x.acceptedBodyTypes(reflect.TypeOf(dst).Elem())
+				return errs.New("UNSUPPORTED_MEDIA_TYPE", "Content-Type must be one of "+strings.Join(accepted, ", "),
+					http.StatusUnsupportedMediaType, 3).With("accepted", accepted)
+			}
 			return errs.New("UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json",
 				http.StatusUnsupportedMediaType, 3)
 		}

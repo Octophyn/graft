@@ -267,7 +267,8 @@
     if (e.stream) add(v, streamView(e));
     if (e.body) add(v, h('h2', null, 'Request body'), h('p', { class: 'muted' }, e.body.content_type + ' · ', typeEl(e.body.type)),
       fieldTable(e.body.fields && e.body.fields.length ? e.body.fields : (D.types[baseType(e.body.type)] ? D.types[baseType(e.body.type)].fields : []), false),
-      schemaBlock('Request', e.body.type, e.body.fields, function () { return bodySample(e); }));
+      schemaBlock('Request', e.body.type, e.body.fields, function () { return bodySample(e); }),
+      e.body.formats && e.body.formats.length ? h('div', { class: 'muted' }, 'Also accepted as ', e.body.formats.map(function (f) { return h('span', { class: 'chip' }, f); })) : null);
     add(v, h('h2', null, 'Responses'), h('table', null, h('thead', null, h('tr', null, h('th', null, 'Status'), h('th', null, 'Body'), h('th', null, 'Notes'))),
       h('tbody', null, e.responses.map(function (r) {
         return h('tr', null, h('td', null, h('span', { class: 'st ' + (r.status < 400 ? 'ok' : 'bad') }, r.status)),
@@ -280,7 +281,8 @@
       add(v, h('details', { class: 'resp', open: r.kind === 'success' ? 'open' : null },
         h('summary', null, h('span', { class: 'st ' + (r.status < 400 ? 'ok' : 'bad') }, r.status), ' response body · ', typeEl(r.type)),
         fields ? fieldTable(fields, false) : null,
-        schemaBlock('Response ' + r.status, r.type, null, function () { return r.content_type ? sample(r.type, 0) : envelope(r.status, sample(r.type, 0)); })));
+        schemaBlock('Response ' + r.status, r.type, null, function () { return r.content_type ? sample(r.type, 0) : envelope(r.status, sample(r.type, 0)); }),
+        r.formats && r.formats.length ? h('div', { class: 'muted' }, 'Also offered as ', r.formats.map(function (f) { return h('span', { class: 'chip' }, f); }), ' (by the Accept header)') : null));
     });
     if (e.errors && e.errors.length) add(v, h('h2', null, 'Errors'), h('div', null, e.errors.map(function (c) {
       var d = D.errors.find(function (x) { return x.code === c; });
