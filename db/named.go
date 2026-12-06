@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Octophyn/graft"
+	"github.com/Octophyn/graft/errs"
 )
 
 // Named queries are SQL kept in .sql files (see the query file format in
@@ -296,7 +297,7 @@ type querySource struct {
 //
 // Experimental: named queries may change in a minor release.
 func (d *DB) LoadQueries(fsys fs.FS, dir string) error {
-	qs, err := loadQueryFiles(fsys, dir)
+	qs, err := loadQueryFilesFor(fsys, dir, d.dialect.Name() == "mysql") // MySQL strings take backslash escapes
 	if err != nil {
 		return err
 	}
@@ -513,6 +514,15 @@ func insideIn(parts []sqlPart, i int) bool {
 	return len(before) == 2 || !isIdentPart(before[len(before)-3])
 }
 
+// notIn reports an IN list preceded by NOT (x NOT IN (:ids)).
+func notIn(parts []sqlPart, i int) bool {
+	before := strings.TrimRight(parts[i-1].text, " \t\r\n")
+	before = strings.TrimRight(strings.TrimSuffix(before, "("), " \t\r\n")
+	before = strings.TrimRight(before[:len(before)-2], " \t\r\n") // "in"
+	return len(before) >= 3 && strings.EqualFold(before[len(before)-3:], "not") &&
+		(len(before) == 3 || !isIdentPart(before[len(before)-4]))
+}
+
 // render writes the SQL with the dialect's placeholders. lens gives the
 // length of each expanded IN list (by part index); it returns the parameter
 // behind each placeholder ("name#k" for the k-th element of a list).
@@ -534,8 +544,21 @@ func (q *namedQuery) render(parts []sqlPart, inList map[int]bool, lens map[int]i
 		order = append(order, key)
 		sb.WriteString("?")
 	}
+	closeNotIn := false
 	for i, p := range parts {
 		if p.param == "" {
+			if closeNotIn {
+				// x NOT IN (NULL) is NULL for every x: "IS NOT FALSE" makes the
+				// empty NOT IN true, as an empty set excludes nothing. IN binds
+				// tighter than IS in Postgres, MySQL and SQLite.
+				closeNotIn = false
+				if k := strings.IndexByte(p.text, ')'); k >= 0 {
+					sb.WriteString(p.text[:k+1])
+					sb.WriteString(" IS NOT FALSE")
+					sb.WriteString(p.text[k+1:])
+					continue
+				}
+			}
 			sb.WriteString(p.text)
 			continue
 		}
@@ -543,6 +566,7 @@ func (q *namedQuery) render(parts []sqlPart, inList map[int]bool, lens map[int]i
 			n := lens[i]
 			if n == 0 {
 				sb.WriteString("NULL") // IN (NULL) matches nothing
+				closeNotIn = notIn(parts, i)
 				continue
 			}
 			for k := range n {
@@ -609,12 +633,18 @@ func (q *namedQuery) bind(ctx context.Context, src paramSrc, parts []sqlPart, b 
 	if b.dynamic {
 		lists = map[string][]any{}
 		lens := map[int]int{}
+		total := len(b.order) // the placeholders that are not list elements, at most
 		for i := range b.inList {
 			name := parts[i].param
 			if _, ok := lists[name]; !ok {
 				lists[name] = src.list(b, name)
 			}
 			lens[i] = len(lists[name])
+			total += lens[i]
+		}
+		if limit := maxParams(q.dialect); total > limit {
+			return "", nil, errs.BadRequest("TOO_MANY_VALUES",
+				fmt.Sprintf("query %s: its lists have %d values in all, more than the %d one statement can carry", q.Name, total, limit))
 		}
 		sql, order = q.render(parts, b.inList, lens)
 	}
@@ -740,6 +770,13 @@ func (q *namedQuery) splitValues() error {
 	depth, close := 0, -1
 	for i := open; i < len(head); i++ {
 		switch head[i] {
+		case '\'', '"', '`': // a literal or quoted name: its parentheses do not count
+			quote := head[i]
+			for i++; i < len(head) && head[i] != quote; i++ {
+				if head[i] == '\\' && quote == '\'' && q.backslash { // MySQL's escapes
+					i++
+				}
+			}
 		case '(':
 			depth++
 		case ')':

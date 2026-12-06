@@ -398,6 +398,9 @@ func writeFailureIn(w http.ResponseWriter, r *http.Request, status int, code, ms
 	if x == nil || len(x.encoders) == 0 {
 		return false
 	}
+	// The answer depends on Accept whichever format is chosen, so a shared
+	// cache must not serve this failure to a client asking for another one.
+	w.Header().Add("Vary", "Accept")
 	accept := r.Header.Get("Accept")
 	if accept == "" {
 		return false
@@ -424,7 +427,6 @@ func writeFailureIn(w http.ResponseWriter, r *http.Request, status int, code, ms
 		return false // the JSON envelope always works
 	}
 	h := w.Header()
-	h.Add("Vary", "Accept")
 	h.Set("Content-Type", chosen)
 	h.Set("Content-Length", strconv.Itoa(buf.Len()))
 	w.WriteHeader(status)

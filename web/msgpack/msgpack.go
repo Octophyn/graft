@@ -39,9 +39,10 @@ import (
 // accepted in requests too.
 const MediaType = "application/msgpack"
 
-// maxDepth bounds the nesting of a decoded body, so a crafted one cannot
-// exhaust the stack.
-const maxDepth = 512
+// maxDepth bounds the nesting of a value, as encoding/json does (the same
+// limit), so a crafted one cannot exhaust the stack and anything JSON
+// accepts converts.
+const maxDepth = 10000
 
 // Format returns the MessagePack web.Format.
 //
@@ -122,61 +123,79 @@ func trimJSON(s string) string {
 
 // FromJSON converts one JSON value to MessagePack: objects to maps (keys in
 // document order), integers to the smallest integer encoding, other numbers
-// to float64.
+// to float64. The value is read into a light tree first, so each byte is
+// copied once however deep the value is.
 //
 // Experimental: request decoders may change in a minor release.
 func FromJSON(js []byte) ([]byte, error) {
 	dec := json.NewDecoder(bytes.NewReader(js))
 	dec.UseNumber()
-	out, err := fromJSONValue(dec, nil, 0)
+	root, err := readJSON(dec, 0)
 	if err != nil {
 		return nil, err
 	}
 	if _, err := dec.Token(); err != io.EOF {
 		return nil, errors.New("more than one JSON value")
 	}
-	return out, nil
+	return root.append(make([]byte, 0, len(js)))
 }
 
-func fromJSONValue(dec *json.Decoder, out []byte, depth int) ([]byte, error) {
+// jsonNode is one JSON value: a scalar token, or a container's children
+// (keys of an object at even positions).
+type jsonNode struct {
+	tok      json.Token
+	object   bool
+	children []jsonNode
+}
+
+func readJSON(dec *json.Decoder, depth int) (jsonNode, error) {
 	if depth > maxDepth {
-		return nil, errors.New("nested too deeply")
+		return jsonNode{}, errors.New("nested too deeply")
 	}
 	tok, err := dec.Token()
 	if err != nil {
-		return nil, err
+		return jsonNode{}, err
 	}
-	switch t := tok.(type) {
+	d, ok := tok.(json.Delim)
+	if !ok {
+		return jsonNode{tok: tok}, nil
+	}
+	n := jsonNode{tok: d, object: d == '{'}
+	for dec.More() {
+		if n.object {
+			k, err := dec.Token()
+			if err != nil {
+				return jsonNode{}, err
+			}
+			n.children = append(n.children, jsonNode{tok: k})
+		}
+		c, err := readJSON(dec, depth+1)
+		if err != nil {
+			return jsonNode{}, err
+		}
+		n.children = append(n.children, c)
+	}
+	if _, err := dec.Token(); err != nil { // the closing delimiter
+		return jsonNode{}, err
+	}
+	return n, nil
+}
+
+func (n jsonNode) append(out []byte) ([]byte, error) {
+	var err error
+	switch t := n.tok.(type) {
 	case json.Delim:
-		var body []byte
-		n := 0
-		switch t {
-		case '{':
-			for dec.More() {
-				k, err := dec.Token()
-				if err != nil {
-					return nil, err
-				}
-				body = appendStr(body, k.(string))
-				if body, err = fromJSONValue(dec, body, depth+1); err != nil {
-					return nil, err
-				}
-				n++
-			}
-			out = appendMapHeader(out, n)
-		case '[':
-			for dec.More() {
-				if body, err = fromJSONValue(dec, body, depth+1); err != nil {
-					return nil, err
-				}
-				n++
-			}
-			out = appendArrayHeader(out, n)
+		if n.object {
+			out = appendMapHeader(out, len(n.children)/2)
+		} else {
+			out = appendArrayHeader(out, len(n.children))
 		}
-		if _, err := dec.Token(); err != nil { // the closing delimiter
-			return nil, err
+		for _, c := range n.children {
+			if out, err = c.append(out); err != nil {
+				return nil, err
+			}
 		}
-		return append(out, body...), nil
+		return out, nil
 	case string:
 		return appendStr(out, t), nil
 	case json.Number:
@@ -189,7 +208,7 @@ func fromJSONValue(dec *json.Decoder, out []byte, depth int) ([]byte, error) {
 	case nil:
 		return append(out, 0xc0), nil
 	}
-	return nil, fmt.Errorf("unexpected JSON token %v", tok)
+	return nil, fmt.Errorf("unexpected JSON token %v", n.tok)
 }
 
 func appendNumber(out []byte, s string) ([]byte, error) {
@@ -517,6 +536,9 @@ func (d *reader) timestamp(out *bytes.Buffer, c byte) error {
 		if err != nil {
 			return err
 		}
+		if v>>34 >= 1e9 {
+			return errors.New("malformed timestamp: nanoseconds out of range")
+		}
 		t = time.Unix(int64(v&0x3ffffffff), int64(v>>34))
 	case 12:
 		ns, err := d.uint(4)
@@ -527,11 +549,17 @@ func (d *reader) timestamp(out *bytes.Buffer, c byte) error {
 		if err != nil {
 			return err
 		}
+		if ns >= 1e9 {
+			return errors.New("malformed timestamp: nanoseconds out of range")
+		}
 		t = time.Unix(int64(s), int64(ns))
 	default:
 		return errors.New("malformed timestamp")
 	}
-	b, _ := json.Marshal(t.UTC())
+	b, err := json.Marshal(t.UTC())
+	if err != nil { // a year outside 0-9999 has no RFC 3339 form
+		return errors.New("timestamp out of range")
+	}
 	out.Write(b)
 	return nil
 }

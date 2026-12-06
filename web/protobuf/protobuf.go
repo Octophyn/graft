@@ -21,6 +21,8 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"strconv"
+	"strings"
 
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
@@ -141,7 +143,7 @@ func (format) Decode(r io.Reader, v any, strict bool) error {
 		return errs.BadRequest("INVALID_BODY", "malformed protobuf: "+err.Error())
 	}
 	if strict {
-		if path := unknownField(m.ProtoReflect(), ""); path != "" {
+		if path := unknownField(m.ProtoReflect()); path != "" {
 			return errs.BadRequest("INVALID_BODY", "invalid request body").With("violations", []web.Violation{
 				{Field: path, In: "body", Rule: "unknown", Message: "is not a field of the message"}})
 		}
@@ -150,39 +152,62 @@ func (format) Decode(r io.Reader, v any, strict bool) error {
 }
 
 // unknownField returns where a message holds fields its type does not
-// declare, or "".
-func unknownField(m protoreflect.Message, at string) string {
-	if len(m.GetUnknown()) > 0 {
-		if at == "" {
-			return "(message)"
-		}
-		return at
+// declare, or "". The path is built only for the field found, on the way back
+// up, so the walk costs no more than the message's size.
+func unknownField(m protoreflect.Message) string {
+	path, found := unknownPath(m)
+	if !found {
+		return ""
 	}
-	var found string
-	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
-		name := string(fd.Name())
-		if at != "" {
-			name = at + "." + name
+	if len(path) == 0 {
+		return "(message)"
+	}
+	for i, j := 0, len(path)-1; i < j; i, j = i+1, j-1 {
+		path[i], path[j] = path[j], path[i]
+	}
+	var b strings.Builder
+	for _, seg := range path {
+		if b.Len() > 0 && seg[0] != '[' {
+			b.WriteByte('.')
 		}
+		b.WriteString(seg)
+	}
+	return b.String()
+}
+
+// unknownPath reports whether m or a message inside it has unknown fields,
+// and the path to it, innermost segment first.
+func unknownPath(m protoreflect.Message) ([]string, bool) {
+	if len(m.GetUnknown()) > 0 {
+		return nil, true
+	}
+	var path []string
+	found := false
+	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
 		switch {
 		case fd.IsList() && fd.Message() != nil:
 			l := v.List()
 			for i := range l.Len() {
-				if found = unknownField(l.Get(i).Message(), fmt.Sprintf("%s[%d]", name, i)); found != "" {
+				if p, ok := unknownPath(l.Get(i).Message()); ok {
+					path, found = append(p, "["+strconv.Itoa(i)+"]", string(fd.Name())), true
 					return false
 				}
 			}
 		case fd.IsMap() && fd.MapValue().Message() != nil:
 			v.Map().Range(func(k protoreflect.MapKey, mv protoreflect.Value) bool {
-				found = unknownField(mv.Message(), name+"["+k.String()+"]")
-				return found == ""
+				if p, ok := unknownPath(mv.Message()); ok {
+					path, found = append(p, "["+k.String()+"]", string(fd.Name())), true
+				}
+				return !found
 			})
 		case fd.Message() != nil && !fd.IsList() && !fd.IsMap():
-			found = unknownField(v.Message(), name)
+			if p, ok := unknownPath(v.Message()); ok {
+				path, found = append(p, string(fd.Name())), true
+			}
 		}
-		return found == ""
+		return !found
 	})
-	return found
+	return path, found
 }
 
 // Envelope is a decoded graft.web.v1.Envelope, for clients.

@@ -107,12 +107,21 @@ type sqlPart struct {
 // parameter references.
 type parsedQuery struct {
 	QueryInfo
-	parts    []sqlPart
-	question bool // a literal ? outside strings: a parameter on MySQL and SQLite, an operator on Postgres
+	parts     []sqlPart
+	question  bool     // a literal ? outside strings: a parameter on MySQL and SQLite, an operator on Postgres
+	words     []string // identifiers outside literals and comments, lower-cased (quoted ones unquoted)
+	backslash bool     // string literals take backslash escapes (MySQL)
 }
 
-// loadQueryFiles reads every .sql file under dir (sorted, recursively).
+// loadQueryFiles reads every .sql file under dir (sorted, recursively), with
+// standard SQL string literals (no backslash escapes).
 func loadQueryFiles(fsys fs.FS, dir string) ([]*parsedQuery, error) {
+	return loadQueryFilesFor(fsys, dir, false)
+}
+
+// loadQueryFilesFor is loadQueryFiles for a dialect whose string literals
+// take backslash escapes (MySQL) or not.
+func loadQueryFilesFor(fsys fs.FS, dir string, backslash bool) ([]*parsedQuery, error) {
 	var files []string
 	err := fs.WalkDir(fsys, dir, func(p string, e fs.DirEntry, err error) error {
 		if err != nil {
@@ -134,7 +143,7 @@ func loadQueryFiles(fsys fs.FS, dir string) ([]*parsedQuery, error) {
 		if err != nil {
 			return nil, err
 		}
-		qs, err := parseQueryFile(path.Base(f), string(b))
+		qs, err := parseQueryFileFor(path.Base(f), string(b), backslash)
 		if err != nil {
 			return nil, err
 		}
@@ -149,8 +158,12 @@ func loadQueryFiles(fsys fs.FS, dir string) ([]*parsedQuery, error) {
 	return out, nil
 }
 
-// parseQueryFile splits a file into its named queries.
+// parseQueryFile splits a file into its named queries (standard SQL strings).
 func parseQueryFile(file, src string) ([]*parsedQuery, error) {
+	return parseQueryFileFor(file, src, false)
+}
+
+func parseQueryFileFor(file, src string, backslash bool) ([]*parsedQuery, error) {
 	lines := strings.Split(strings.ReplaceAll(src, "\r\n", "\n"), "\n")
 	var out []*parsedQuery
 	var cur *parsedQuery
@@ -165,11 +178,11 @@ func parseQueryFile(file, src string) ([]*parsedQuery, error) {
 		if sql == "" {
 			return fmt.Errorf("db: %s:%d: query %s has no SQL", file, cur.Line, cur.Name)
 		}
-		parts, params, question, err := splitParams(sql)
+		sc, err := scanSQL(sql, backslash)
 		if err != nil {
 			return fmt.Errorf("db: %s:%d: query %s: %w", file, cur.Line, cur.Name, err)
 		}
-		cur.SQL, cur.parts, cur.Params, cur.question = sql, parts, params, question
+		cur.SQL, cur.parts, cur.Params, cur.question, cur.words, cur.backslash = sql, sc.parts, sc.params, sc.question, sc.words, backslash
 		out = append(out, cur)
 		cur, body = nil, nil
 		return nil
@@ -321,29 +334,53 @@ func listAnnotation(a string) (string, []string, bool) {
 
 var errPositional = errors.New("use named parameters (:name), not positional ones ($1)")
 
-// splitParams finds the :name parameters of sql, outside string literals,
-// quoted identifiers, comments and dollar-quoted bodies, and not the ::type
-// casts of Postgres. It reports a bare ? (Postgres's JSON operators; on
-// other dialects it would be taken for a parameter).
+// splitParams scans sql as standard SQL (see scanSQL).
 func splitParams(sql string) (parts []sqlPart, params []QueryParam, question bool, err error) {
+	sc, err := scanSQL(sql, false)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	return sc.parts, sc.params, sc.question, nil
+}
+
+// scanned is what scanSQL finds in a query.
+type scanned struct {
+	parts    []sqlPart
+	params   []QueryParam
+	question bool
+	words    []string
+}
+
+// scanSQL finds the :name parameters of sql, outside string literals,
+// quoted identifiers, comments and dollar-quoted bodies, and not the ::type
+// casts of Postgres; it also lists the identifiers the statement uses, for
+// the checks that look for tables, from the same reading of the text.
+// backslash says whether string literals take backslash escapes (MySQL);
+// Postgres's E'...' strings always do. It reports a bare ? (Postgres's JSON
+// operators; on other dialects it would be taken for a parameter), and
+// refuses a second statement: one name is one statement.
+func scanSQL(sql string, backslash bool) (scanned, error) {
+	var sc scanned
 	index := map[string]int{}
 	start := 0
 	i := 0
 	n := len(sql)
 	emitParam := func(name string, at, end int) {
-		parts = append(parts, sqlPart{text: sql[start:at]}, sqlPart{param: name})
+		sc.parts = append(sc.parts, sqlPart{text: sql[start:at]}, sqlPart{param: name})
 		start = end
 		if j, ok := index[name]; ok {
-			params[j].Uses++
+			sc.params[j].Uses++
 		} else {
-			index[name] = len(params)
-			params = append(params, QueryParam{Name: name, Uses: 1})
+			index[name] = len(sc.params)
+			sc.params = append(sc.params, QueryParam{Name: name, Uses: 1})
 		}
 	}
 	for i < n {
 		c := sql[i]
 		switch {
 		case c == '\'' || c == '"' || c == '`':
+			escapes := c == '\'' && (backslash ||
+				(i > 0 && (sql[i-1] == 'E' || sql[i-1] == 'e') && (i < 2 || !isIdentPart(sql[i-2])))) // E'...'
 			j := i + 1
 			for j < n {
 				if sql[j] == c {
@@ -353,14 +390,17 @@ func splitParams(sql string) (parts []sqlPart, params []QueryParam, question boo
 					}
 					break
 				}
-				if sql[j] == '\\' && c == '\'' && j+1 < n {
-					j += 2 // MySQL's backslash escapes
+				if escapes && sql[j] == '\\' && j+1 < n {
+					j += 2
 					continue
 				}
 				j++
 			}
 			if j >= n {
-				return nil, nil, false, fmt.Errorf("an unterminated %c quote", c)
+				return scanned{}, fmt.Errorf("an unterminated %c quote", c)
+			}
+			if c != '\'' { // a quoted identifier
+				sc.words = append(sc.words, strings.ToLower(sql[i+1:j]))
 			}
 			i = j + 1
 		case c == '-' && i+1 < n && sql[i+1] == '-':
@@ -370,14 +410,11 @@ func splitParams(sql string) (parts []sqlPart, params []QueryParam, question boo
 		case c == '/' && i+1 < n && sql[i+1] == '*':
 			end := strings.Index(sql[i+2:], "*/")
 			if end < 0 {
-				return nil, nil, false, errors.New("an unterminated /* comment")
+				return scanned{}, errors.New("an unterminated /* comment")
 			}
 			i += end + 4
 		case c == '$' && i+1 < n && (sql[i+1] == '$' || isIdentStart(sql[i+1])):
-			// A dollar-quoted body ($$...$$ or $tag$...$tag$), or a positional $1.
-			if i+1 < n && sql[i+1] >= '0' && sql[i+1] <= '9' {
-				return nil, nil, false, errPositional
-			}
+			// A dollar-quoted body ($$...$$ or $tag$...$tag$).
 			j := i + 1
 			for j < n && sql[j] != '$' && isIdentPart(sql[j]) {
 				j++
@@ -386,17 +423,19 @@ func splitParams(sql string) (parts []sqlPart, params []QueryParam, question boo
 				tag := sql[i : j+1]
 				end := strings.Index(sql[j+1:], tag)
 				if end < 0 {
-					return nil, nil, false, fmt.Errorf("an unterminated %s body", tag)
+					return scanned{}, fmt.Errorf("an unterminated %s body", tag)
 				}
 				i = j + 1 + end + len(tag)
 			} else {
 				i = j
 			}
 		case c == '$' && i+1 < n && sql[i+1] >= '0' && sql[i+1] <= '9':
-			return nil, nil, false, errPositional
+			return scanned{}, errPositional
 		case c == '?':
-			question = true
+			sc.question = true
 			i++
+		case c == ';':
+			return scanned{}, errors.New("a ; inside the query: one name is one statement")
 		case c == ':' && i+1 < n && sql[i+1] == ':':
 			i += 2 // a ::type cast
 			for i < n && isIdentPart(sql[i]) {
@@ -411,12 +450,19 @@ func splitParams(sql string) (parts []sqlPart, params []QueryParam, question boo
 			}
 			emitParam(strings.ToLower(sql[i+1:j]), i, j)
 			i = j
+		case isIdentStart(c):
+			j := i + 1
+			for j < n && (isIdentPart(sql[j]) || sql[j] == '$') {
+				j++
+			}
+			sc.words = append(sc.words, strings.ToLower(sql[i:j]))
+			i = j
 		default:
 			i++
 		}
 	}
-	parts = append(parts, sqlPart{text: sql[start:]})
-	return parts, params, question, nil
+	sc.parts = append(sc.parts, sqlPart{text: sql[start:]})
+	return sc, nil
 }
 
 func isIdentStart(c byte) bool { return c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }

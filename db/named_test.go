@@ -273,7 +273,7 @@ DELETE FROM orders WHERE tenant_id = :tenant;
 		t.Fatal("want a startup error")
 	}
 	for _, want := range []string{"5 named queries failed", "NqWrongKind (orders.sql:2) is :one but is declared as db.Many",
-		"uses :missing", "NqBadSQL (orders.sql:9)", "NqLeaky (orders.sql:12) uses the tenant-scoped table orders without :tenant",
+		"uses :missing", "NqBadSQL (orders.sql:9)", "NqLeaky (orders.sql:12) uses the tenant-scoped table orders but has 0 `tenant_id = :tenant` conditions",
 		"NqWrites (orders.sql:15) is marked readonly but is a DELETE"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("missing %q in:\n%v", want, err)

@@ -106,7 +106,7 @@ func (d *DB) CheckQueries(ctx context.Context) ([]QueryFinding, error) {
 // lintQuery returns warnings about a query's shape.
 func lintQuery(q *parsedQuery) []string {
 	var out []string
-	words := sqlIdentifiers(q.SQL)
+	words := q.words
 	text := strings.ToUpper(q.SQL)
 	if strings.Contains(stripLiterals(text), "SELECT *") || strings.Contains(stripLiterals(text), ".*") {
 		out = append(out, "SELECT * changes its columns when the table does: name the columns")

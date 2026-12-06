@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -87,7 +88,7 @@ func TestToJSONConvertsBinaryAndTimestamps(t *testing.T) {
 
 // Malformed or hostile input is refused without allocating what it claims.
 func TestToJSONRefusesBadInput(t *testing.T) {
-	deep := bytes.Repeat([]byte{0x91}, 600)
+	deep := bytes.Repeat([]byte{0x91}, maxDepth+2)
 	deep = append(deep, 0xc0)
 	for name, mp := range map[string][]byte{
 		"empty":       {},
@@ -256,4 +257,30 @@ func FuzzToJSON(f *testing.F) {
 			t.Fatalf("its JSON does not convert back: %v", err)
 		}
 	})
+}
+
+// Converting a deep response copies each byte once: a large leaf under many
+// levels costs about its size, not its size times the depth. Anything JSON
+// nests (up to encoding/json's limit) converts.
+func TestFromJSONIsLinearInDepth(t *testing.T) {
+	leaf := `"` + strings.Repeat("x", 1<<20) + `"`
+	js := strings.Repeat("[", 500) + leaf + strings.Repeat("]", 500)
+	var ms0, ms1 runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&ms0)
+	if _, err := FromJSON([]byte(js)); err != nil {
+		t.Fatal(err)
+	}
+	runtime.ReadMemStats(&ms1)
+	if got := ms1.TotalAlloc - ms0.TotalAlloc; got > 32<<20 {
+		t.Fatalf("converting %d bytes allocated %d MB", len(js), got>>20)
+	}
+	deep := strings.Repeat("[", 2000) + "1" + strings.Repeat("]", 2000)
+	mp, err := FromJSON([]byte(deep))
+	if err != nil {
+		t.Fatalf("2000 levels convert as they encode in JSON: %v", err)
+	}
+	if back, err := ToJSON(mp); err != nil || string(back) != deep {
+		t.Fatalf("round trip: %v", err)
+	}
 }
