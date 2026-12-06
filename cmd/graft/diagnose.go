@@ -92,6 +92,9 @@ func parseSampleLine(line string) (sample, error) {
 	if i < 0 {
 		return smp, errors.New("no value")
 	}
+	if i == 0 {
+		return smp, errors.New("no metric name")
+	}
 	smp.name = line[:i]
 	rest := line[i:]
 	if rest[0] == '{' {
