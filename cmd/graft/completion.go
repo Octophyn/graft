@@ -23,7 +23,7 @@ var commandTree = map[string][]string{
 	"messaging":  {"dlq"},
 	"cache":      {"invalidate", "delete-key"},
 	"tenants":    {"migrate", "status"},
-	"db":         {"seed", "schema", "dsn", "query", "shell"},
+	"db":         {"seed", "schema", "dsn", "query", "shell", "check", "gen"},
 	"logs":       {"level"},
 	"secret":     {"new"},
 	"password":   {"hash", "verify"},

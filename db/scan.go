@@ -11,8 +11,9 @@ import (
 )
 
 // Rows are mapped to structs by column name: the column for a field is its
-// Go name in snake_case (CreatedAt -> created_at, UserID -> user_id). Only
-// exported fields are mapped. NULLs need pointer or sql.Null* fields.
+// Go name in snake_case (CreatedAt -> created_at, UserID -> user_id), or the
+// name in its `db:"name"` tag (`db:"-"` leaves it out). Only exported fields
+// are mapped. NULLs need pointer or sql.Null* fields.
 
 // snake converts GoName to go_name, UserID to user_id.
 func snake(s string) string {
@@ -56,6 +57,11 @@ func planFor(t reflect.Type) (*structPlan, error) {
 			continue
 		}
 		name := snake(f.Name)
+		if tag, _, _ := strings.Cut(f.Tag.Get("db"), ","); tag == "-" {
+			continue
+		} else if tag != "" {
+			name = strings.ToLower(tag)
+		}
 		if prev, dup := p.byName[name]; dup {
 			return nil, fmt.Errorf("db: %s: fields %s and %s both map to column %q", t, t.Field(prev).Name, f.Name, name)
 		}

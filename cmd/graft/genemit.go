@@ -87,6 +87,9 @@ func generate(p *genPkg, g *wireGraph) ([]byte, error) {
 		inits = append(inits, regs...)
 		jsonEncoders = n
 	}
+	rowCode, rowInits := p.rowCodecs()
+	body.WriteString(rowCode)
+	inits = append(inits, rowInits...)
 	wireStmts, wireImports := p.adapters(g)
 	if len(inits) == 0 && docs == "" && len(wireStmts) == 0 {
 		return nil, nil
@@ -113,6 +116,9 @@ func generate(p *genPkg, g *wireGraph) ([]byte, error) {
 	}
 	if len(wireStmts) > 0 {
 		guards += "const _ = di.GeneratedCodeV1\n"
+	}
+	if len(rowInits) > 0 {
+		guards += "const _ = db.GeneratedCodeV1\n"
 	}
 	if guards != "" {
 		text = guards + "\n" + text
@@ -141,6 +147,9 @@ func generate(p *genPkg, g *wireGraph) ([]byte, error) {
 	}
 	if len(wireStmts) > 0 {
 		add("", diImportPath)
+	}
+	if len(rowInits) > 0 {
+		add("", dbImportPath)
 	}
 	for alias, ip := range wireImports {
 		add(alias, ip)

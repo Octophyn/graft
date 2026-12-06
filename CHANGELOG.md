@@ -11,6 +11,23 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **Named SQL queries** (`db`, experimental). SQL in `.sql` files under
+  `-- name: X :kind` headers, declared in Go as `db.One[P, R]`, `db.Many`,
+  `db.Exec` and `db.CopyFrom` and loaded with `db.WithQueries` (or
+  `db.DatasourceQueries`): named parameters, `IN (:ids)` slice expansion,
+  `:tenant` from the context (a tenant-scoped table without it is refused),
+  `readonly`/`timeout` annotations, batches, multi-row copy within each
+  database's parameter limit. Every query is prepared and matched with its
+  declaration when the database starts, so a broken query fails startup.
+  Per-query spans and the metrics `db_query_duration_seconds` and
+  `db_query_errors_total`. `graft generate` emits reflection-free row codecs
+  for the declared types (`db.RegisterRowCodec`, internal). New CLI commands:
+  `graft db check [--json]` (result columns against the row types, unused and
+  missing queries, lints; nothing is executed but reads in a rolled-back
+  read-only transaction) and `graft db gen --out <file.go>` (parameter and row
+  types and declarations from the schema; `--check` for CI). `db.Scan`/
+  `QueryAll` now honour `db:"name"` and `db:"-"` field tags.
+
 - **Message codecs: protobuf and Avro** (`messaging/protobuf`,
   `messaging/avro`, new modules). `protobuf.Codec[*pb.T]()` for generated
   messages; `avro.Codec[T](schema)` for Avro with the schema in code; and

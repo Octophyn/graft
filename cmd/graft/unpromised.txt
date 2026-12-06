@@ -27,14 +27,46 @@ github.com/Octophyn/graft/config	SecretSettings	experimental	the secret-source A
 github.com/Octophyn/graft/config	SecretSource	experimental	the secret-source API may change in a minor release.
 github.com/Octophyn/graft/config	SecretSourceFunc	experimental	the secret-source API may change in a minor release.
 github.com/Octophyn/graft/config	SecretValue	experimental	the secret-source API may change in a minor release.
+github.com/Octophyn/graft/db	CopyFrom	experimental	named queries may change in a minor release.
+github.com/Octophyn/graft/db	CopyQuery	experimental	named queries may change in a minor release.
+github.com/Octophyn/graft/db	DB.CheckQueries	experimental	named queries may change in a minor release.
+github.com/Octophyn/graft/db	DB.GenerateQueryCode	experimental	named queries may change in a minor release.
+github.com/Octophyn/graft/db	DB.LoadQueries	experimental	named queries may change in a minor release.
 github.com/Octophyn/graft/db	DB.MigrationReports	internal	part of the protocol between the actuator and this module.
+github.com/Octophyn/graft/db	DB.Queries	experimental	named queries may change in a minor release.
 github.com/Octophyn/graft/db	DB.RunTool	internal	part of the protocol between the graft CLI and applications.
+github.com/Octophyn/graft/db	DatasourceQueries	experimental	named queries may change in a minor release.
 github.com/Octophyn/graft/db	DatasourceSet	internal	exported so the module can inject it into NewDatasources.
 github.com/Octophyn/graft/db	Datasources.MigrationReports	internal	part of the protocol between the actuator and this module.
 github.com/Octophyn/graft/db	Datasources.RunTool	internal	part of the protocol between the graft CLI and applications.
+github.com/Octophyn/graft/db	ErrUnknownQuery	experimental	named queries may change in a minor release.
+github.com/Octophyn/graft/db	Exec	experimental	named queries may change in a minor release.
+github.com/Octophyn/graft/db	ExecQuery	experimental	named queries may change in a minor release.
+github.com/Octophyn/graft/db	ExecResult	experimental	named queries may change in a minor release.
+github.com/Octophyn/graft/db	GeneratedCodeV1	internal	referenced by generated code.
+github.com/Octophyn/graft/db	KindCopyFrom	experimental	named queries may change in a minor release.
+github.com/Octophyn/graft/db	KindExec	experimental	named queries may change in a minor release.
+github.com/Octophyn/graft/db	KindExecLastID	experimental	named queries may change in a minor release.
+github.com/Octophyn/graft/db	KindExecResult	experimental	named queries may change in a minor release.
+github.com/Octophyn/graft/db	KindExecRows	experimental	named queries may change in a minor release.
+github.com/Octophyn/graft/db	KindMany	experimental	named queries may change in a minor release.
+github.com/Octophyn/graft/db	KindOne	experimental	named queries may change in a minor release.
+github.com/Octophyn/graft/db	Many	experimental	named queries may change in a minor release.
+github.com/Octophyn/graft/db	ManyQuery	experimental	named queries may change in a minor release.
 github.com/Octophyn/graft/db	New	experimental	the parameters follow what the module wires together and may change in a minor release; use Module.
 github.com/Octophyn/graft/db	NewDatasources	experimental	the parameters follow what the module wires together and may change in a minor release; use Module.
+github.com/Octophyn/graft/db	NoParams	experimental	named queries may change in a minor release.
+github.com/Octophyn/graft/db	One	experimental	named queries may change in a minor release.
+github.com/Octophyn/graft/db	OneQuery	experimental	named queries may change in a minor release.
+github.com/Octophyn/graft/db	QueryFinding	experimental	named queries may change in a minor release.
+github.com/Octophyn/graft/db	QueryInfo	experimental	named queries may change in a minor release.
+github.com/Octophyn/graft/db	QueryKind	experimental	named queries may change in a minor release.
+github.com/Octophyn/graft/db	QueryParam	experimental	named queries may change in a minor release.
+github.com/Octophyn/graft/db	RegisterRowCodec	internal	emitted by graft generate.
+github.com/Octophyn/graft/db	RowCodec	internal	emitted by graft generate.
 github.com/Octophyn/graft/db	TenantDBs.RunTool	internal	part of the protocol between the graft CLI and applications.
+github.com/Octophyn/graft/db	TenantParam	experimental	named queries may change in a minor release.
+github.com/Octophyn/graft/db	WithQueries	experimental	named queries may change in a minor release.
 github.com/Octophyn/graft/db/lock	*	experimental	the lock API may change in a minor release.
 github.com/Octophyn/graft/di	Container.TypedProviders	internal	for diagnostics and tests.
 github.com/Octophyn/graft/di	ErrNoScope	experimental	transient and scoped components may change in a minor release.

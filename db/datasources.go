@@ -27,6 +27,7 @@ type datasourceSpec struct {
 	migrations MigrationSet
 	cfg        *Config
 	connector  ConnectorFunc
+	queries    []querySource
 }
 
 // DatasourceConfig supplies one extra datasource's settings in code instead of
@@ -181,6 +182,12 @@ func NewDatasources(raw *config.Config, log *slog.Logger, info graft.Info, def *
 		if err != nil {
 			ds.closeAll()
 			return nil, fmt.Errorf("db: datasource %q: %w", name, err)
+		}
+		for _, q := range set.specs[name].queries {
+			if err := d.LoadQueries(q.fsys, q.dir); err != nil {
+				ds.closeAll()
+				return nil, fmt.Errorf("db: datasource %q: %w", name, err)
+			}
 		}
 		d.followRotation(raw, func() (Config, error) { return config.Bind[Config](src, section) })
 		ds.dbs[name] = d

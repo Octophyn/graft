@@ -461,7 +461,10 @@ func (d *DB) migrationInfo(ctx context.Context, name string) migrationsInfo {
 //	db dsn                        the driver and DSN (for graft db shell)
 //	db query <sql> [--limit N] [--json] [--yes]
 //	                              run one statement; anything but a read needs --yes
-const dbToolUsage = "db seed <file.sql>... --yes | db schema [--json] | db dsn | db query <sql> [--limit N] [--json] [--yes]"
+//	db check [--json]             check the named queries against the database (graft db check)
+//	db gen --out <file.go> [--package name] [--check]
+//	                              Go types and declarations for the named queries (graft db gen)
+const dbToolUsage = "db seed <file.sql>... --yes | db schema [--json] | db dsn | db query <sql> [--limit N] [--json] [--yes] | db check [--json] | db gen --out <file.go> [--package name] [--check]"
 
 func (d *DB) runDBTool(ctx context.Context, args []string, out io.Writer) error {
 	if len(args) == 0 {
@@ -469,6 +472,12 @@ func (d *DB) runDBTool(ctx context.Context, args []string, out io.Writer) error 
 	}
 	if args[0] == "query" {
 		return d.toolQuery(ctx, args[1:], out)
+	}
+	if args[0] == "check" {
+		return d.toolCheck(ctx, args[1:], out)
+	}
+	if args[0] == "gen" {
+		return d.toolGen(ctx, args[1:], out)
 	}
 	var files []string
 	yes, asJSON := false, false

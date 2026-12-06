@@ -390,3 +390,70 @@ func Module() graft.Module {
 		}
 	}
 }
+
+// Named-query types get generated row codecs: columns as db maps them
+// (snake_case, db tags, db:"-" and unexported fields left out), list fields
+// for IN, and a build guard; a type db would refuse stays reflective.
+func TestRowCodecsForNamedQueries(t *testing.T) {
+	dir := writeModule(t, map[string]string{"app.go": `package app
+
+import "github.com/Octophyn/graft/db"
+
+type IDs []int64
+
+type Base struct{ Version int }
+
+type Find struct {
+	Base
+	CustomerID int64
+	IDs        IDs ` + "`db:\"ids\"`" + `
+	Tags       []string
+	Raw        []byte
+	Secret     string ` + "`db:\"-\"`" + `
+	hidden     int
+}
+
+type Clash struct {
+	UserID int64
+	UserId int64
+}
+
+var (
+	FindQ  = db.Many[Find, Find]("Find")
+	ClashQ = db.Exec[Clash]("Clash")
+)
+`})
+	_, _, gen := wirePackages(t, dir, ".")
+	code := gen["."]
+	p, err := parsePackage(dir, "example.com/app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := generateFrom(p, &wireGraph{pkgs: map[string]*genPkg{p.importPath: p}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	warnings := res.warnings
+	for _, want := range []string{
+		"const _ = db.GeneratedCodeV1",
+		`"github.com/Octophyn/graft/db"`,
+		"func graftRowFieldFind(v *Find, name string) any",
+		`case "base":` + "\n\t\treturn &v.Base",
+		`case "customer_id":` + "\n\t\treturn &v.CustomerID",
+		`case "ids":` + "\n\t\tout := make([]any, len(v.IDs))",
+		`case "tags":` + "\n\t\tout := make([]any, len(v.Tags))",
+		"db.RegisterRowCodec(db.RowCodec[Find]{Field: graftRowFieldFind, Value: graftRowValueFind, List: graftRowListFind})",
+	} {
+		if !strings.Contains(code, want) {
+			t.Errorf("generated file lacks %q:\n%s", want, code)
+		}
+	}
+	for _, not := range []string{`"secret"`, `"hidden"`, "len(v.Raw)", "RowCodec[Clash]"} {
+		if strings.Contains(code, not) {
+			t.Errorf("generated file should not have %q", not)
+		}
+	}
+	if !strings.Contains(strings.Join(warnings, "\n"), "Clash stays on the reflective path for named queries") {
+		t.Fatalf("warnings: %v", warnings)
+	}
+}
