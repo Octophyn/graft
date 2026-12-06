@@ -46,6 +46,7 @@ func Define[T any](name string, opts ...DefineOption) Job[T] {
 	for _, o := range opts {
 		o(&d)
 	}
+	declareJob[T](name, d)
 	return Job[T]{name: name, def: d}
 }
 

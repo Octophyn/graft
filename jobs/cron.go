@@ -59,6 +59,7 @@ type cronExpr struct {
 	minute, hour, dom, month, dow uint64 // bit sets
 	domAny, dowAny                bool   // field was "*": decides the day-matching rule
 	loc                           *time.Location
+	spec                          string // as written, for the API descriptor
 }
 
 var cronNames = map[string]int{
@@ -81,6 +82,7 @@ func Cron(spec string, loc *time.Location) (Schedule, error) {
 	if loc == nil {
 		loc = time.UTC
 	}
+	written := spec
 	if a, ok := cronAliases[strings.ToLower(spec)]; ok {
 		spec = a
 	}
@@ -88,7 +90,7 @@ func Cron(spec string, loc *time.Location) (Schedule, error) {
 	if len(f) != 5 {
 		return nil, fmt.Errorf("jobs: cron %q needs 5 fields (minute hour day month weekday), got %d", spec, len(f))
 	}
-	c := &cronExpr{loc: loc}
+	c := &cronExpr{loc: loc, spec: written}
 	var err error
 	if c.minute, _, err = parseField(f[0], 0, 59, nil); err != nil {
 		return nil, fmt.Errorf("jobs: cron minute: %w", err)

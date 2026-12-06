@@ -1,0 +1,19 @@
+// The Graft response envelope in protobuf (application/x-protobuf), for
+// clients of endpoints registered with the web/protobuf module. It carries
+// the same fields as the JSON envelope; data is the endpoint's message
+// serialized (decode it with the endpoint's response type), or, in a failure,
+// a google.protobuf.Value with the violations or the error's details.
+syntax = "proto3";
+
+package graft.web.v1;
+
+option go_package = "github.com/Octophyn/graft/web/protobuf;protobuf";
+
+message Envelope {
+  string status = 1;     // success | failure
+  string msg = 2;
+  string code = 3;       // OK, or the error's stable code
+  string request_id = 4;
+  string trace_id = 5;
+  bytes data = 6;
+}

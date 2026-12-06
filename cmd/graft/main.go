@@ -44,6 +44,12 @@ Usage:
         Every HTTP endpoint with who may call it and the errors it declares.
   graft health [--url u] [--path /readyz] [--timeout 3s]
         Probe a running application; exits non-zero unless it answers 2xx.
+  graft arch check [--json] [--update-baseline] | arch graph [--format mermaid|dot] | arch init
+        Architecture rules from graft.arch.yaml: features kept apart, layers
+        importing downwards, denied and allowed imports.
+  graft diagnose [--url u] [--token t] [--window 30s] [--slow 250ms] [--json] [--fail-on critical|warning]
+        Analyse a running instance: errors, latency, saturation, slow queries,
+        backlogs, open circuits, with a suggestion for each finding.
   graft version
         The CLI's version and the Graft modules the current project uses.
 
@@ -80,10 +86,12 @@ Usage:
 
   graft docs build [pkg] [--out docs] [--profile dev]
         Write the API docs as files: graft.api.json, a self-contained
-        index.html and openapi.json.
+        index.html, openapi.json and, with topics, asyncapi.json.
   graft export openapi [pkg] [--out openapi.json] [--version 3.0|3.1] [--check]
-        Write the OpenAPI document the docs serve; --check fails CI when the
-        committed file is stale.
+  graft export asyncapi [pkg] [--out asyncapi.json] [--check]
+        Write the OpenAPI document the docs serve, or the AsyncAPI 3.0
+        document of the topics; --check fails CI when the committed file is
+        stale.
   graft docs account <username>
         Print a "username:hash" entry for server.docs.secure.accounts. The
         password is read from standard input.
@@ -206,6 +214,10 @@ func main() {
 		err = cmdDB(args)
 	case "logs":
 		err = cmdLogs(args)
+	case "diagnose":
+		err = cmdDiagnose(args)
+	case "arch":
+		err = cmdArch(args)
 	case "console":
 		err = runToolCommand("console", args)
 	case "ops":

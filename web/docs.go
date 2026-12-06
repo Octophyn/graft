@@ -81,6 +81,9 @@ type Docs struct {
 	cfg    Config
 
 	prime func() // generates the docs now (set when they are served)
+	// surfaces returns the contracts other than HTTP (gRPC, topics, jobs,
+	// events) of the application's components.
+	surfaces func() []graft.Surface
 
 	mu       sync.Mutex
 	code     DocsMeta // supplied by Meta
@@ -214,7 +217,13 @@ func (d *Docs) meta() DocsMeta {
 
 // Descriptor returns the API descriptor, with code and configuration metadata applied.
 func (d *Docs) Descriptor() *Descriptor {
-	desc := d.router.Describe(d.app, d.cfg)
+	desc, b := d.router.describe(d.app, d.cfg)
+	if d.surfaces != nil {
+		if all := d.surfaces(); len(all) > 0 {
+			b.surfaces(desc, all)
+			desc.Errors = b.errorCatalog() // gRPC methods declare errors too
+		}
+	}
 	d.applyMeta(desc, d.meta())
 	return desc
 }
@@ -279,7 +288,8 @@ func (d *Docs) build() (api, openapi []byte, err error) {
 }
 
 // Artifacts returns graft.api.json, a single-file static docs site, the API
-// collection (openapi.json, when server.docs.collection is on).
+// collection (openapi.json, when server.docs.collection is on) and, when the
+// application has topics, their AsyncAPI document (asyncapi.json).
 func (d *Docs) Artifacts() (map[string][]byte, error) {
 	raw, openapi, err := d.build()
 	if err != nil {
@@ -290,6 +300,17 @@ func (d *Docs) Artifacts() (map[string][]byte, error) {
 		return nil, err
 	}
 	out := map[string][]byte{"graft.api.json": append(raw, '\n'), "index.html": html}
+	var desc Descriptor
+	if err := json.Unmarshal(raw, &desc); err != nil {
+		return nil, err
+	}
+	if doc := BuildAsyncAPI(&desc); doc != nil {
+		b, err := json.MarshalIndent(doc, "", "  ")
+		if err != nil {
+			return nil, err
+		}
+		out["asyncapi.json"] = append(b, '\n')
+	}
 	if openapi != nil {
 		out["openapi.json"] = append(openapi, '\n')
 		out["index.html"] = []byte(strings.Replace(string(html), "<script>window.__GRAFT_API__",

@@ -18,6 +18,7 @@ type moduleOpts struct {
 	errs        []error
 	cfg         *Config
 	connector   ConnectorFunc
+	queries     []querySource
 }
 
 // WithConfig supplies the default database's settings in code instead of the
@@ -65,6 +66,11 @@ func Module(opts ...ModuleOption) graft.Module {
 			d, err := openDB(cfg, log, info.Profile, set, conn)
 			if err != nil {
 				return nil, err
+			}
+			for _, q := range o.queries {
+				if err := d.LoadQueries(q.fsys, q.dir); err != nil {
+					return nil, err
+				}
 			}
 			d.followRotation(raw, func() (Config, error) {
 				if o.cfg != nil {

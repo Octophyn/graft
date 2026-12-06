@@ -195,3 +195,16 @@ func TestModule(t *testing.T) {
 		t.Fatalf("defaults from the events section: %+v", bus)
 	}
 }
+
+type surfaceEvent struct{ ID int }
+
+func TestBusSurface(t *testing.T) {
+	b := New(Config{}, nil)
+	defer func() { _ = b.Stop(context.Background()) }()
+	Subscribe(b, func(context.Context, surfaceEvent) error { return nil }, Named("index"))
+	Subscribe(b, func(context.Context, surfaceEvent) error { return nil }, Named("mail"), Async())
+	s := b.Surface()
+	if len(s.Events) != 1 || s.Events[0].Type.Go.Name() != "surfaceEvent" || len(s.Events[0].Subscribers) != 2 || !s.Events[0].Subscribers[1].Async {
+		t.Fatalf("%+v", s.Events)
+	}
+}

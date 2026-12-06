@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Octophyn/graft"
@@ -52,6 +53,9 @@ type DB struct {
 	profile  string
 	health   *stdsql.DB         // one reserved connection for health checks, so a saturated pool still reports truthfully
 	rotator  *rotatingConnector // nil when the application opens connections through its own connector
+
+	namedMu sync.RWMutex
+	namedQs map[string]*namedQuery // named queries (LoadQueries), by name
 }
 
 // ErrPoolTimeout is returned when no pooled connection became free within
@@ -139,7 +143,10 @@ func (d *DB) Start(ctx context.Context) error {
 		return fmt.Errorf("db: cannot reach %s database: %w", d.dialect.Name(), err)
 	}
 	d.log.Info("database connected", "driver", d.cfg.Driver, "max_open", d.cfg.MaxOpenConns)
-	return d.startMigrations(ctx)
+	if err := d.startMigrations(ctx); err != nil {
+		return err
+	}
+	return d.verifyQueries(ctx) // after migrations, so the queries see the schema they were written for
 }
 
 // startMigrations does what the migrate setting asks of the migrations.
@@ -385,5 +392,5 @@ func (d *DB) Metrics() []graft.MetricSample {
 			g("db_migrations_warnings", "Migration warnings: schema drift, edited down files.", float64(ms.warnings)),
 			g("db_migrations_dirty", "Migrations left dirty by an interrupted or failed run.", float64(ms.dirty)))
 	}
-	return out
+	return append(out, d.namedMetrics()...)
 }

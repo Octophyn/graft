@@ -11,6 +11,76 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **Request formats and MessagePack/protobuf** (`web`, new modules
+  `web/msgpack` and `web/protobuf`; experimental). `Router.RegisterDecoder`
+  and `Router.RegisterFormat` read request bodies in other media types by
+  `Content-Type` (415 `UNSUPPORTED_MEDIA_TYPE` now lists what is accepted
+  when formats are registered); `web.TypedFormat` limits a format to the types
+  it handles; failure envelopes use a registered format when `Accept` prefers
+  it (JSON otherwise, as before); `BodyDoc.Formats` and `ResponseDoc.Formats`
+  put the media types in the descriptor, Graft Docs and OpenAPI.
+  `msgpack.Module()`: MessagePack converted from and to the endpoint's JSON,
+  so the shape can never differ (no third-party dependency; the decoder is
+  bounded and fuzzed). `protobuf.Module()`: generated messages in a
+  `graft.web.v1.Envelope` (`envelope.proto`), with `DecodeEnvelope`,
+  `Unpack` and `Failure` for Go clients. These modules need the `web` release
+  that adds `RegisterFormat`.
+
+- **`graft arch`** (CLI). Architecture rules over the import graph, in
+  `graft.arch.yaml`: `features` (features kept apart, with `public`
+  packages), `layers` (each imports only the layers below; `strict` for the
+  next one only), `deny` and `allow` (with `from`/`except`, import paths,
+  module-relative patterns and `std`), `severity` and `tests`. `graft arch
+  check` reports each violation with the import's file and line (`--json`;
+  exit 1 on an error rule) and warns about patterns that match nothing;
+  `--update-baseline` accepts existing violations so only new ones fail.
+  `graft arch graph` (Mermaid or DOT) and `graft arch init` (a starter file
+  from the layout). `graft check` runs the rules when the file exists.
+
+- **`graft diagnose`** (CLI). A live analysis of a running instance from its
+  management endpoints: `/metrics` read twice, `--window` apart (default
+  30s), plus `/readyz`, `/_graft/info` and the dev tools' recent queries.
+  Reports failing readiness and migrations, HTTP and gRPC error rates and p95
+  latency per route (`--slow`), load shedding, database pool waits, slow and
+  failing named queries, job queue growth and dead jobs, consumer lag and
+  dead-lettering, outbox lag and parked messages, open circuit breakers,
+  failing upstreams, cache hit ratios and runtime trends, each with evidence
+  and a suggestion. `--json`, and `--fail-on critical|warning` for deploy
+  gates. Read-only: GET requests to the given URL only; the token
+  (`--token` or `GRAFT_ACTUATOR_TOKEN`) is never printed.
+
+- **Cross-protocol API descriptor** (core, `web`, `rpc`, `messaging`,
+  `messaging/protobuf`, `jobs`, `events`; experimental). `graft.api.json` and
+  Graft Docs now describe gRPC methods (`rpc`), topics with their consumer
+  groups (`topics`), jobs with their schedules (`jobs`) and in-process events
+  (`events`) next to the HTTP endpoints, sharing one type catalogue; protobuf
+  messages are described from their descriptors. Contributed through the new
+  `graft.SurfaceDescriber` interface (`App.Surfaces`); `messaging.NewTopic`
+  and `jobs.Define` record their declarations, so a topic only published or a
+  job only enqueued is listed too. `graft api check` / `graft diff` report
+  breaking changes to gRPC methods, topic messages and codecs (a message
+  change without `messaging.WithVersion`) and job payloads (a change that jobs
+  already queued cannot be read with), and now also a newly required tenant on
+  an endpoint. New `web.BuildAsyncAPI`, an `asyncapi.json` artifact and
+  `graft export asyncapi [--check]` (AsyncAPI 3.0).
+
+- **Named SQL queries** (`db`, experimental). SQL in `.sql` files under
+  `-- name: X :kind` headers, declared in Go as `db.One[P, R]`, `db.Many`,
+  `db.Exec` and `db.CopyFrom` and loaded with `db.WithQueries` (or
+  `db.DatasourceQueries`): named parameters, `IN (:ids)` slice expansion,
+  `:tenant` from the context (a tenant-scoped table without it is refused),
+  `readonly`/`timeout` annotations, batches, multi-row copy within each
+  database's parameter limit. Every query is prepared and matched with its
+  declaration when the database starts, so a broken query fails startup.
+  Per-query spans and the metrics `db_query_duration_seconds` and
+  `db_query_errors_total`. `graft generate` emits reflection-free row codecs
+  for the declared types (`db.RegisterRowCodec`, internal). New CLI commands:
+  `graft db check [--json]` (result columns against the row types, unused and
+  missing queries, lints; nothing is executed but reads in a rolled-back
+  read-only transaction) and `graft db gen --out <file.go>` (parameter and row
+  types and declarations from the schema; `--check` for CI). `db.Scan`/
+  `QueryAll` now honour `db:"name"` and `db:"-"` field tags.
+
 - **Message codecs: protobuf and Avro** (`messaging/protobuf`,
   `messaging/avro`, new modules). `protobuf.Codec[*pb.T]()` for generated
   messages; `avro.Codec[T](schema)` for Avro with the schema in code; and

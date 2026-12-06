@@ -75,6 +75,7 @@ func NewTopic[T any](name string, opts ...TopicOption[T]) Topic[T] {
 	for _, o := range opts {
 		o(&t)
 	}
+	declareTopic(t)
 	return t
 }
 

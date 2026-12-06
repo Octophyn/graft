@@ -18,6 +18,7 @@ nav a.active{box-shadow:inset 3px 0 var(--accent)}
 nav .path{overflow:hidden;text-overflow:ellipsis}
 .m{display:inline-block;min-width:52px;text-align:center;font:600 11px ui-monospace,monospace;padding:2px 6px;border-radius:4px;color:#fff}
 .m.GET{background:var(--get)}.m.POST{background:var(--post)}.m.PUT{background:var(--put)}.m.PATCH{background:var(--patch)}.m.DELETE{background:var(--delete)}.m.ANY{background:var(--muted)}
+.m.RPC{background:var(--patch)}.m.TOPIC{background:var(--put)}.m.JOB{background:var(--get)}.m.EVENT{background:var(--muted)}
 h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:28px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--line)}
 code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px}
 code{background:var(--code);padding:1px 5px;border-radius:4px}

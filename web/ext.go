@@ -3,10 +3,12 @@ package web
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 
@@ -23,9 +25,13 @@ import (
 //   - error mappers turn your own error types into *errs.Error, so they render
 //     as a failure envelope with your code and status (Router.UseErrorMapper).
 //
+//   - decoders read request bodies in other media types than JSON, by the
+//     Content-Type header (Router.RegisterDecoder, Router.RegisterFormat).
+//
 // Filters and encoders apply to plain bodies (a Res that is not a Responder).
 // A Responder owns its response and is not passed through them; wrap it in
-// middleware instead. Errors are always the JSON failure envelope.
+// middleware instead. A failure envelope is written in a registered format
+// when the client accepts it, and as JSON otherwise.
 
 // Encoder writes a response body in one media type.
 type Encoder interface {
@@ -57,9 +63,49 @@ type encoderEntry struct {
 	enc       Encoder
 }
 
+// Decoder reads a request body in one media type into v (a pointer to the
+// endpoint's body value). strict is the endpoint's StrictJSON: reject fields
+// the type does not have, where the format can tell.
+//
+// Experimental: request decoders may change in a minor release.
+type Decoder interface {
+	Decode(r io.Reader, v any, strict bool) error
+}
+
+// Format is a wire format both ways: response bodies (the whole envelope, as
+// for an Encoder) and request bodies. See Router.RegisterFormat.
+//
+// Experimental: request decoders may change in a minor release.
+type Format interface {
+	MediaType() string
+	Encoder
+	Decoder
+}
+
+// TypedFormat is implemented by an Encoder, Decoder or Format that handles
+// only some types (protobuf: generated messages). A format is offered for an
+// endpoint only when it handles the endpoint's response (or body) type, so a
+// client asking for it elsewhere gets 406 (or 415) rather than a broken body.
+//
+// Experimental: request decoders may change in a minor release.
+type TypedFormat interface {
+	Handles(t reflect.Type) bool
+}
+
+func handles(f any, t reflect.Type) bool {
+	tf, ok := f.(TypedFormat)
+	return !ok || t == nil || tf.Handles(t)
+}
+
+type decoderEntry struct {
+	mediaType string
+	dec       Decoder
+}
+
 // extensions is an immutable snapshot, replaced wholesale on registration so
 // requests read it without locking.
 type extensions struct {
+	decoders []decoderEntry
 	encoders []encoderEntry
 	filters  []ResponseFilter
 	mappers  []ErrorMapper
@@ -91,6 +137,43 @@ func (r *Router) RegisterEncoder(mediaType string, e Encoder) {
 	})
 }
 
+// RegisterDecoder adds a wire format for request bodies, chosen by the
+// request's Content-Type. JSON is always accepted; a body in a media type
+// that is neither JSON nor registered (or whose decoder does not handle the
+// endpoint's body type, see TypedFormat) is refused with 415
+// UNSUPPORTED_MEDIA_TYPE. The body limit (server.max_body_bytes, MaxBodyBytes)
+// and validation apply as for JSON.
+//
+// Experimental: request decoders may change in a minor release.
+func (r *Router) RegisterDecoder(mediaType string, d Decoder) {
+	mt, _, err := mime.ParseMediaType(mediaType)
+	if err != nil || d == nil || !strings.Contains(mt, "/") || strings.ContainsAny(mt, "*") || mt == jsonMediaType {
+		panic(fmt.Sprintf("web: RegisterDecoder(%q): need a concrete media type other than JSON, and a decoder", mediaType))
+	}
+	r.core.updateExt(func(x *extensions) {
+		for i := range x.decoders {
+			if x.decoders[i].mediaType == mt {
+				x.decoders[i].dec = d
+				return
+			}
+		}
+		x.decoders = append(x.decoders, decoderEntry{mt, d})
+	})
+}
+
+// RegisterFormat registers f for both directions: response bodies by Accept
+// (RegisterEncoder) and request bodies by Content-Type (RegisterDecoder).
+// Failure envelopes use it too, when the client accepts it.
+//
+// Experimental: request decoders may change in a minor release.
+func (r *Router) RegisterFormat(f Format) {
+	if f == nil {
+		panic("web: RegisterFormat(nil)")
+	}
+	r.RegisterEncoder(f.MediaType(), f)
+	r.RegisterDecoder(f.MediaType(), f)
+}
+
 // UseFilter adds a ResponseFilter for plain responses on every route of the
 // router (groups share it).
 func (r *Router) UseFilter(f ResponseFilter) {
@@ -106,6 +189,7 @@ func (c *routerCore) updateExt(change func(*extensions)) {
 	next := &extensions{}
 	if cur := c.ext.Load(); cur != nil {
 		next.encoders = append([]encoderEntry(nil), cur.encoders...)
+		next.decoders = append([]decoderEntry(nil), cur.decoders...)
 		next.filters = append([]ResponseFilter(nil), cur.filters...)
 		next.mappers = append([]ErrorMapper(nil), cur.mappers...)
 	}
@@ -143,8 +227,14 @@ func (x *extensions) write(w http.ResponseWriter, r *http.Request, status int, m
 	w.Header().Add("Vary", "Accept")
 	offers := make([]string, 0, len(x.encoders)+1)
 	offers = append(offers, jsonMediaType)
+	var vt reflect.Type
+	if v != nil {
+		vt = reflect.TypeOf(v)
+	}
 	for _, e := range x.encoders {
-		offers = append(offers, e.mediaType)
+		if handles(e.enc, vt) {
+			offers = append(offers, e.mediaType)
+		}
 	}
 	chosen, ok := negotiate(r.Header.Get("Accept"), offers)
 	if !ok {
@@ -262,14 +352,14 @@ func (r *Router) UseErrorMapper(m ErrorMapper) {
 }
 
 // mappersKey carries a router's extensions snapshot in a request's context
-// when it has error mappers.
+// when it has error mappers, decoders or encoders.
 type mappersKey struct{}
 
 // withMappers returns req with the router's mappers attached, or req itself
 // when the router has none (the common case costs nothing).
 func (c *routerCore) withMappers(req *http.Request) *http.Request {
 	x := c.ext.Load()
-	if x == nil || len(x.mappers) == 0 {
+	if x == nil || len(x.mappers)+len(x.decoders)+len(x.encoders) == 0 {
 		return req
 	}
 	return req.WithContext(context.WithValue(req.Context(), mappersKey{}, x))
@@ -290,4 +380,94 @@ func mapError(r *http.Request, err error) (*errs.Error, bool) {
 		}
 	}
 	return nil, false
+}
+
+// extOf is the extensions snapshot of the router serving r, or nil.
+func extOf(r *http.Request) *extensions {
+	if r == nil {
+		return nil
+	}
+	x, _ := r.Context().Value(mappersKey{}).(*extensions)
+	return x
+}
+
+// writeFailureIn writes a failure envelope in a registered format the client
+// accepts (and prefers to JSON); false leaves it to the JSON writer.
+func writeFailureIn(w http.ResponseWriter, r *http.Request, status int, code, msg string, data any) bool {
+	x := extOf(r)
+	if x == nil || len(x.encoders) == 0 {
+		return false
+	}
+	accept := r.Header.Get("Accept")
+	if accept == "" {
+		return false
+	}
+	offers := make([]string, 0, len(x.encoders)+1)
+	offers = append(offers, jsonMediaType)
+	for _, e := range x.encoders {
+		offers = append(offers, e.mediaType)
+	}
+	chosen, ok := negotiate(accept, offers)
+	if !ok || chosen == jsonMediaType {
+		return false
+	}
+	var enc Encoder
+	for _, e := range x.encoders {
+		if e.mediaType == chosen {
+			enc = e.enc
+		}
+	}
+	ctx := r.Context()
+	env := Envelope[any]{Status: StatusFailure, Msg: msg, Code: code, RequestID: graft.RequestID(ctx), TraceID: graft.TraceID(ctx), Data: data}
+	var buf bytes.Buffer
+	if err := enc.Encode(&buf, env); err != nil {
+		return false // the JSON envelope always works
+	}
+	h := w.Header()
+	h.Add("Vary", "Accept")
+	h.Set("Content-Type", chosen)
+	h.Set("Content-Length", strconv.Itoa(buf.Len()))
+	w.WriteHeader(status)
+	_, _ = w.Write(buf.Bytes())
+	return true
+}
+
+// decodeOther reads a body whose Content-Type is not JSON with a registered
+// decoder; ok is false when none is registered for mt and dst's type.
+func decodeOther(r *http.Request, mt string, dst any, strict bool) (err error, ok bool) {
+	x := extOf(r)
+	if x == nil {
+		return nil, false
+	}
+	t := reflect.TypeOf(dst).Elem()
+	for _, d := range x.decoders {
+		if d.mediaType != mt || !handles(d.dec, t) {
+			continue
+		}
+		if err := d.dec.Decode(r.Body, dst, strict); err != nil {
+			var tooBig *http.MaxBytesError
+			var e *errs.Error
+			switch {
+			case errors.As(err, &tooBig), errors.As(err, &e):
+				return err, true
+			}
+			return errs.BadRequest("INVALID_BODY", "invalid "+mt+" request body: "+err.Error()), true
+		}
+		return nil, true
+	}
+	return nil, false
+}
+
+// acceptedBodyTypes lists the media types an endpoint with body type t reads.
+func (x *extensions) acceptedBodyTypes(t reflect.Type) []string {
+	out := []string{jsonMediaType}
+	if x == nil {
+		return out
+	}
+	for _, d := range x.decoders {
+		if handles(d.dec, t) {
+			out = append(out, d.mediaType)
+		}
+	}
+	return out
 }

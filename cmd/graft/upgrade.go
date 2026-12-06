@@ -102,6 +102,9 @@ var preV1 = map[string]string{
 	graftPath + "/security/oauth2":     "security/oauth2",
 	graftPath + "/security/passwordx":  "security/passwordx",
 	graftPath + "/security/webauthn":   "security/webauthn",
+	// Nested modules of the v1 web module.
+	graftPath + "/web/msgpack":  "web/msgpack",
+	graftPath + "/web/protobuf": "web/protobuf",
 }
 
 func cmdUpgrade(args []string) error {
