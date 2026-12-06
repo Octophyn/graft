@@ -94,6 +94,7 @@ type Bus struct {
 type sub struct {
 	id          uint64
 	name        string
+	typ         reflect.Type
 	accepts     func(any) bool
 	call        func(context.Context, any) error
 	async       bool
@@ -155,6 +156,7 @@ func Subscribe[T any](b *Bus, fn func(ctx context.Context, event T) error, opts 
 	t := reflect.TypeFor[T]()
 	s := &sub{
 		name:    t.String(),
+		typ:     t,
 		accepts: func(ev any) bool { _, ok := ev.(T); return ok },
 		call:    func(ctx context.Context, ev any) error { return fn(ctx, ev.(T)) },
 	}

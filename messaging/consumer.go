@@ -102,6 +102,7 @@ type Consumers struct {
 
 type registration struct {
 	topic, group string
+	opts         subOptions
 	spec         SubscribeSpec
 	handle       func(ctx context.Context, d Delivery)
 }
@@ -124,7 +125,7 @@ func Subscribe[T any](c *Consumers, t Topic[T], group string, h func(ctx context
 	for _, opt := range opts {
 		opt(&o)
 	}
-	r := &registration{topic: t.name, group: group,
+	r := &registration{topic: t.name, group: group, opts: o,
 		spec: SubscribeSpec{Topic: t.name, Group: group, StartAt: o.startAt, MaxInFlight: o.concurrency}}
 	r.handle = func(ctx context.Context, d Delivery) {
 		c.process(ctx, d, t.name, group, o, t.DLQ(), func(ctx context.Context, body []byte) error {

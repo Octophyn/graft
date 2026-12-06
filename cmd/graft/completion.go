@@ -15,7 +15,7 @@ var commandTree = map[string][]string{
 	"console": nil, "call": nil, "sbom": nil, "graph": nil, "mock": nil,
 	"config":     {"validate", "show", "explain", "secrets"},
 	"docs":       {"build", "diff", "account"},
-	"export":     {"openapi"},
+	"export":     {"openapi", "asyncapi"},
 	"api":        {"snapshot", "check", "diff", "unpromised", "lint"},
 	"migrate":    {"new", "lint", "up", "down", "redo", "status", "check", "resolve", "accept-schema", "help"},
 	"jobs":       {"stats", "dead", "get", "retry", "delete", "batches", "batch", "cancel-batch", "retry-batch"},

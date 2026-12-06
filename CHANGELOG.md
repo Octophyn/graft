@@ -11,6 +11,21 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **Cross-protocol API descriptor** (core, `web`, `rpc`, `messaging`,
+  `messaging/protobuf`, `jobs`, `events`; experimental). `graft.api.json` and
+  Graft Docs now describe gRPC methods (`rpc`), topics with their consumer
+  groups (`topics`), jobs with their schedules (`jobs`) and in-process events
+  (`events`) next to the HTTP endpoints, sharing one type catalogue; protobuf
+  messages are described from their descriptors. Contributed through the new
+  `graft.SurfaceDescriber` interface (`App.Surfaces`); `messaging.NewTopic`
+  and `jobs.Define` record their declarations, so a topic only published or a
+  job only enqueued is listed too. `graft api check` / `graft diff` report
+  breaking changes to gRPC methods, topic messages and codecs (a message
+  change without `messaging.WithVersion`) and job payloads (a change that jobs
+  already queued cannot be read with), and now also a newly required tenant on
+  an endpoint. New `web.BuildAsyncAPI`, an `asyncapi.json` artifact and
+  `graft export asyncapi [--check]` (AsyncAPI 3.0).
+
 - **Named SQL queries** (`db`, experimental). SQL in `.sql` files under
   `-- name: X :kind` headers, declared in Go as `db.One[P, R]`, `db.Many`,
   `db.Exec` and `db.CopyFrom` and loaded with `db.WithQueries` (or

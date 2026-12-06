@@ -202,7 +202,11 @@
       h('div', null,
         h('span', { class: 'chip' }, D.endpoints.length + ' endpoints'),
         h('span', { class: 'chip' }, Object.keys(D.types).length + ' types'),
-        h('span', { class: 'chip' }, D.errors.length + ' error codes')),
+        h('span', { class: 'chip' }, D.errors.length + ' error codes'),
+        (D.rpc || []).length ? h('span', { class: 'chip' }, D.rpc.length + ' gRPC methods') : null,
+        (D.topics || []).length ? h('span', { class: 'chip' }, D.topics.length + ' topics') : null,
+        (D.jobs || []).length ? h('span', { class: 'chip' }, D.jobs.length + ' jobs') : null,
+        (D.events || []).length ? h('span', { class: 'chip' }, D.events.length + ' events') : null),
       D.servers && D.servers.length ? h('div', null, h('h2', null, 'Servers'), D.servers.map(function (u) { return h('div', null, h('code', null, u)); })) : null,
       D.tags && D.tags.length ? h('div', null, h('h2', null, 'Tags'), h('table', null, h('tbody', null, D.tags.map(function (t) { return h('tr', null, h('td', null, h('code', null, t.name)), h('td', null, t.description || '')); })))) : null);
     return main;
@@ -357,15 +361,108 @@
     return h('div', null, h('h2', null, 'Try it'), panel);
   }
 
+  // ---- contracts other than HTTP: gRPC methods, topics, jobs, events
+  function rpcId(m) { return m.service + '/' + m.method; }
+  function rpcHash(m) { return '#/rpc/' + encodeURIComponent(m.service) + '/' + encodeURIComponent(m.method); }
+  function topicHash(t) { return '#/topic/' + encodeURIComponent(t.name); }
+  function jobHash(j) { return '#/job/' + encodeURIComponent(j.name); }
+  function eventHash(e) { return '#/event/' + encodeURIComponent(e.type); }
+  function badge(kind) { return h('span', { class: 'm ' + kind }, kind); }
+  function messageBlock(label, t) {
+    return h('div', null, h('div', { class: 'muted' }, label + ' ', typeEl(t)),
+      D.types[baseType(t)] ? fieldTable(D.types[baseType(t)].fields, false) : null,
+      schemaBlock(label, t, null, function () { return sample(t, 0); }));
+  }
+  function errorList(codes) {
+    if (!codes || !codes.length) return null;
+    return h('div', null, h('h2', null, 'Errors'), codes.map(function (c) {
+      var d = D.errors.find(function (x) { return x.code === c; });
+      return h('div', null, h('a', { class: 'err-link', href: '#/error/' + encodeURIComponent(c) }, h('code', null, c)), d ? ' ' + d.status + ' ' + (d.message || '') : '');
+    }));
+  }
+  var streamNames = { unary: 'unary', server: 'server streaming', client: 'client streaming', bidi: 'bidirectional streaming' };
+  function rpcView(m) {
+    return h('div', null,
+      h('div', { class: 'title' }, badge('RPC'), h('h1', { class: 'mono' }, rpcId(m)),
+        h('span', { class: 'chip' }, streamNames[m.stream] || m.stream),
+        m.auth ? h('span', { class: 'chip' }, 'auth: ' + authText(m.auth)) : null,
+        m.public ? h('span', { class: 'chip' }, 'public') : null,
+        m.tenant ? h('span', { class: 'chip' }, 'tenant: ' + m.tenant) : null,
+        m.timeout ? h('span', { class: 'chip' }, 'timeout ' + m.timeout) : null),
+      h('div', { class: 'muted mono' }, '/' + rpcId(m)),
+      m.summary ? h('p', null, h('strong', null, m.summary)) : null,
+      h('h2', null, 'Request'), messageBlock(m.stream === 'client' || m.stream === 'bidi' ? 'Stream of' : 'Message', m.request),
+      h('h2', null, 'Response'), messageBlock(m.stream === 'server' || m.stream === 'bidi' ? 'Stream of' : 'Message', m.response),
+      errorList(m.errors));
+  }
+  function topicView(t) {
+    return h('div', null,
+      h('div', { class: 'title' }, badge('TOPIC'), h('h1', { class: 'mono' }, t.name),
+        t.content_type ? h('span', { class: 'chip' }, t.content_type) : null,
+        t.version ? h('span', { class: 'chip' }, 'schema version ' + t.version) : null),
+      t.dead_letter ? h('p', { class: 'muted' }, 'Messages that keep failing go to ', h('code', null, t.dead_letter), '.') : null,
+      h('h2', null, 'Message'), messageBlock('Payload', t.message),
+      h('p', { class: 'muted' }, 'Every message carries the Graft envelope headers: graft-message-id (deduplicate on it), graft-request-id, graft-tenant, graft-published-at, graft-content-type, graft-schema-version, graft-payload-type and the W3C traceparent.'),
+      h('h2', null, 'Consumers in this service'),
+      t.consumers && t.consumers.length ? h('table', null,
+        h('thead', null, h('tr', null, h('th', null, 'Group'), h('th', null, 'Concurrency'), h('th', null, 'Attempts'), h('th', null, 'Timeout'), h('th', null, 'Dead letter'))),
+        h('tbody', null, t.consumers.map(function (c) {
+          return h('tr', null, h('td', null, h('code', null, c.group)), h('td', null, c.concurrency || '-'), h('td', null, c.max_attempts || '-'),
+            h('td', null, c.timeout || '-'), h('td', null, c.dead_letter ? 'yes' : 'no'));
+        }))) : h('p', { class: 'muted' }, 'None: this service publishes it.'));
+  }
+  function jobView(j) {
+    return h('div', null,
+      h('div', { class: 'title' }, badge('JOB'), h('h1', { class: 'mono' }, j.name),
+        j.queue ? h('span', { class: 'chip' }, 'queue ' + j.queue) : null,
+        j.priority ? h('span', { class: 'chip' }, 'priority ' + j.priority) : null,
+        j.max_attempts ? h('span', { class: 'chip' }, j.max_attempts + ' attempts') : null,
+        j.handled ? h('span', { class: 'chip' }, 'handled here' + (j.timeout ? ', timeout ' + j.timeout : '')) : h('span', { class: 'chip warn' }, 'enqueued only')),
+      h('h2', null, 'Payload'), messageBlock('Payload', j.payload),
+      h('p', { class: 'muted' }, 'Jobs are stored with their payload until they run: a change to it must still read the jobs already queued.'),
+      j.schedules && j.schedules.length ? h('div', null, h('h2', null, 'Schedules'), h('table', null,
+        h('thead', null, h('tr', null, h('th', null, 'Name'), h('th', null, 'When'), h('th', null, 'Missed ticks'), h('th', null, 'Overlap'))),
+        h('tbody', null, j.schedules.map(function (sc) {
+          return h('tr', null, h('td', null, h('code', null, sc.name)), h('td', null, h('code', null, sc.schedule)),
+            h('td', null, sc.catch_up ? 'run ' + sc.catch_up : 'skipped'), h('td', null, sc.overlap ? 'allowed' : 'no'));
+        })))) : null);
+  }
+  function eventView(e) {
+    return h('div', null,
+      h('div', { class: 'title' }, badge('EVENT'), h('h1', { class: 'mono' }, e.type)),
+      h('p', { class: 'muted' }, 'An in-process event, published with events.Publish.'),
+      h('h2', null, 'Event'), messageBlock('Type', e.type),
+      h('h2', null, 'Subscribers'), h('table', null,
+        h('thead', null, h('tr', null, h('th', null, 'Name'), h('th', null, 'Runs'))),
+        h('tbody', null, (e.subscribers || []).map(function (sub) {
+          var how = [sub.async ? 'asynchronously' : 'synchronously, before Publish returns'];
+          if (sub.after_commit) how.push('after the transaction commits');
+          return h('tr', null, h('td', null, h('code', null, sub.name)), h('td', null, how.join(', ')));
+        }))));
+  }
+  // usedBy lists everything that refers to type name, across protocols.
+  function usedBy(name) {
+    var has = function (v) { return JSON.stringify(v || '').indexOf(name) >= 0; };
+    var out = D.endpoints.filter(function (e) { return has(e.responses) || has(e.body) || has(e.params); })
+      .map(function (e) { return h('div', null, method(e.method), ' ', h('a', { href: epHash(e) }, e.path)); });
+    (D.rpc || []).filter(function (m) { return has(m.request) || has(m.response); })
+      .forEach(function (m) { out.push(h('div', null, badge('RPC'), ' ', h('a', { href: rpcHash(m) }, rpcId(m)))); });
+    (D.topics || []).filter(function (t) { return has(t.message); })
+      .forEach(function (t) { out.push(h('div', null, badge('TOPIC'), ' ', h('a', { href: topicHash(t) }, t.name))); });
+    (D.jobs || []).filter(function (j) { return has(j.payload); })
+      .forEach(function (j) { out.push(h('div', null, badge('JOB'), ' ', h('a', { href: jobHash(j) }, j.name))); });
+    (D.events || []).filter(function (e) { return has(e.type); })
+      .forEach(function (e) { out.push(h('div', null, badge('EVENT'), ' ', h('a', { href: eventHash(e) }, e.type))); });
+    return out;
+  }
+
   function typeView(name) {
     var t = D.types[name];
     if (!t) return h('p', null, 'Unknown type.');
     return h('div', null, h('h1', { class: 'mono' }, t.name), h('div', { class: 'muted mono' }, t.go),
       t.doc ? h('p', null, t.doc) : null, h('h2', null, 'Fields'), fieldTable(t.fields, false),
       h('h2', null, 'Example'), schemaBlock('Type', name, null, function () { return sample(name, 0); }),
-      h('h2', null, 'Used by'), h('div', null, D.endpoints.filter(function (e) {
-        return JSON.stringify(e.responses).indexOf(name) >= 0 || JSON.stringify(e.body || {}).indexOf(name) >= 0 || JSON.stringify(e.params || []).indexOf(name) >= 0;
-      }).map(function (e) { return h('div', null, method(e.method), ' ', h('a', { href: epHash(e) }, e.path)); })));
+      h('h2', null, 'Used by'), h('div', null, usedBy(name)));
   }
 
   function errorsView(code) {
@@ -379,7 +476,9 @@
             h('td', null, e.status), h('td', null, e.message || ''),
             h('td', null, (e.endpoints || []).map(function (id) {
               var ep = D.endpoints.find(function (x) { return epId(x) === id; });
-              return ep ? h('div', null, h('a', { href: epHash(ep) }, id)) : h('div', null, id);
+              if (ep) return h('div', null, h('a', { href: epHash(ep) }, id));
+              var m = id.indexOf('rpc:') === 0 && (D.rpc || []).find(function (x) { return 'rpc:' + rpcId(x) === id; });
+              return m ? h('div', null, badge('RPC'), ' ', h('a', { href: rpcHash(m) }, rpcId(m))) : h('div', null, id);
             })));
         }))));
   }
@@ -402,6 +501,15 @@
         add(nav, h('a', { href: epHash(e), 'data-h': epHash(e) }, method(e.method), h('span', { class: 'path' }, e.path)));
       });
     });
+    var section = function (title, items, href, label, kind) {
+      if (!items.length) return;
+      add(nav, h('h4', null, title));
+      items.forEach(function (x) { add(nav, h('a', { href: href(x), 'data-h': href(x) }, badge(kind), h('span', { class: 'path' }, label(x)))); });
+    };
+    section('gRPC', (D.rpc || []).filter(function (m) { return !q || hit(m.service, m.method, m.summary); }), rpcHash, rpcId, 'RPC');
+    section('Topics', (D.topics || []).filter(function (t) { return !q || hit(t.name, t.message); }), topicHash, function (t) { return t.name; }, 'TOPIC');
+    section('Jobs', (D.jobs || []).filter(function (j) { return !q || hit(j.name, j.payload); }), jobHash, function (j) { return j.name; }, 'JOB');
+    section('Events', (D.events || []).filter(function (e) { return !q || hit(e.type); }), eventHash, function (e) { return e.type; }, 'EVENT');
     var types = Object.keys(D.types).filter(function (t) { return !q || hit(t); }).sort();
     if (types.length) { add(nav, h('h4', null, 'Types')); types.forEach(function (t) { add(nav, h('a', { href: '#/type/' + encodeURIComponent(t), 'data-h': '#/type/' + encodeURIComponent(t) }, t)); }); }
     var errs = D.errors.filter(function (e) { return !q || hit(e.code, e.message); });
@@ -419,6 +527,18 @@
     if (parts[0] === 'endpoint') {
       var e = D.endpoints.find(function (x) { return epId(x) === parts.slice(1).join('/'); });
       view = e ? endpointView(e) : h('p', null, 'Unknown endpoint.');
+    } else if (parts[0] === 'rpc') {
+      var m = (D.rpc || []).find(function (x) { return x.service === parts[1] && x.method === parts[2]; });
+      view = m ? rpcView(m) : h('p', null, 'Unknown gRPC method.');
+    } else if (parts[0] === 'topic') {
+      var t = (D.topics || []).find(function (x) { return x.name === parts.slice(1).join('/'); });
+      view = t ? topicView(t) : h('p', null, 'Unknown topic.');
+    } else if (parts[0] === 'job') {
+      var j = (D.jobs || []).find(function (x) { return x.name === parts.slice(1).join('/'); });
+      view = j ? jobView(j) : h('p', null, 'Unknown job.');
+    } else if (parts[0] === 'event') {
+      var ev = (D.events || []).find(function (x) { return x.type === parts.slice(1).join('/'); });
+      view = ev ? eventView(ev) : h('p', null, 'Unknown event.');
     } else if (parts[0] === 'type') view = typeView(parts[1]);
     else if (parts[0] === 'errors') view = errorsView();
     else if (parts[0] === 'error') view = errorsView(parts[1]);

@@ -24,6 +24,22 @@ type Descriptor struct {
 	Servers []string `json:"servers,omitempty"`
 	// Tags describes the endpoint tags (DocsMeta.Tags, server.docs.tags).
 	Tags []TagDoc `json:"tags,omitempty"`
+	// RPC lists the gRPC methods (the rpc module).
+	//
+	// Experimental: the cross-protocol descriptor may change in a minor release.
+	RPC []RPCDoc `json:"rpc,omitempty"`
+	// Topics lists the message topics published or consumed (the messaging module).
+	//
+	// Experimental: the cross-protocol descriptor may change in a minor release.
+	Topics []TopicDoc `json:"topics,omitempty"`
+	// Jobs lists the background jobs and their schedules (the jobs module).
+	//
+	// Experimental: the cross-protocol descriptor may change in a minor release.
+	Jobs []JobDoc `json:"jobs,omitempty"`
+	// Events lists the in-process events with subscribers (the events module).
+	//
+	// Experimental: the cross-protocol descriptor may change in a minor release.
+	Events []EventDoc `json:"events,omitempty"`
 }
 
 // TagDoc describes an endpoint tag.
@@ -187,6 +203,11 @@ var tenantErrors = map[string]ErrorDoc{
 
 // Describe builds the API descriptor from the registered routes.
 func (r *Router) Describe(app AppDoc, cfg Config) *Descriptor {
+	d, _ := r.describe(app, cfg)
+	return d
+}
+
+func (r *Router) describe(app AppDoc, cfg Config) (*Descriptor, *descBuilder) {
 	b := &descBuilder{
 		types:    map[string]*TypeDoc{},
 		byType:   map[reflect.Type]string{},
@@ -206,7 +227,18 @@ func (r *Router) Describe(app AppDoc, cfg Config) *Descriptor {
 		d.Errors = append(d.Errors, *e)
 	}
 	sort.Slice(d.Errors, func(i, j int) bool { return d.Errors[i].Code < d.Errors[j].Code })
-	return d
+	return d, b
+}
+
+// errorCatalog orders the error catalogue, with each error's endpoints.
+func (b *descBuilder) errorCatalog() []ErrorDoc {
+	var out []ErrorDoc
+	for _, e := range b.errors {
+		sort.Strings(e.Endpoints)
+		out = append(out, *e)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Code < out[j].Code })
+	return out
 }
 
 type descBuilder struct {

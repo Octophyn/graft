@@ -105,9 +105,18 @@ const exportUsage = `graft export openapi [pkg] [--out openapi.json] [--version 
   writes nothing and exits 1 when the file differs from what the code describes
   (a CI freshness check). --profile prod gives production server URLs.`
 
+const exportAsyncUsage = `graft export asyncapi [pkg] [--out asyncapi.json] [--profile dev] [--check]
+  Write the AsyncAPI 3.0 document of the application's topics: a channel per
+  topic with its message schema and the Graft envelope headers, a receive
+  operation per consumer group. --out - writes to standard output; --check
+  exits 1 when the file differs from what the code describes.`
+
 func cmdExport(args []string) error {
+	if len(args) > 0 && args[0] == "asyncapi" {
+		return exportAsyncAPI(args[1:])
+	}
 	if len(args) == 0 || args[0] != "openapi" {
-		return fmt.Errorf("usage: %s", exportUsage)
+		return fmt.Errorf("usage: %s\n%s", exportUsage, exportAsyncUsage)
 	}
 	check := hasBool(args[1:], "check")
 	pos, flags, err := parseArgs(stripBool(args[1:], "check"), "out", "version", "profile")
@@ -244,4 +253,50 @@ func convertSchemas(v any) any {
 		}
 	}
 	return v
+}
+
+func exportAsyncAPI(args []string) error {
+	check := hasBool(args, "check")
+	pos, flags, err := parseArgs(stripBool(args, "check"), "out", "profile")
+	if err != nil || len(pos) > 1 {
+		return fmt.Errorf("usage: %s", exportAsyncUsage)
+	}
+	pkg := "."
+	if len(pos) == 1 {
+		pkg = pos[0]
+	}
+	arts, err := docArtifacts(pkg, docProfile(flags))
+	if err != nil {
+		return err
+	}
+	doc, ok := arts["asyncapi.json"]
+	if !ok {
+		return fmt.Errorf("the application has no topics to describe (declare them with messaging.NewTopic; is web.Module installed?)")
+	}
+	out := valueOr(flags["out"], "asyncapi.json")
+	if check {
+		existing, err := os.ReadFile(out)
+		if err != nil {
+			return fmt.Errorf("%s: %w (run graft export asyncapi to create it)", out, err)
+		}
+		same, err := sameJSON(existing, doc)
+		if err != nil {
+			return fmt.Errorf("%s: %w", out, err)
+		}
+		if !same {
+			fmt.Fprintf(os.Stderr, "%s is stale: the topics changed; run graft export asyncapi --out %s\n", out, out)
+			return exitError(1)
+		}
+		fmt.Printf("%s is current\n", out)
+		return nil
+	}
+	if out == "-" {
+		_, err := os.Stdout.Write(doc)
+		return err
+	}
+	if err := os.WriteFile(out, doc, 0o644); err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "wrote %s (AsyncAPI 3.0)\n", out)
+	return nil
 }
