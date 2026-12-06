@@ -56,6 +56,7 @@ If one thing is going to surprise a Spring developer it is the first row: there 
 | Spring Security resource server (JWT/OIDC), API keys, CORS | `security.Module(...)`; per endpoint `Auth: web.Authenticated()` or `web.Scopes("users:write")` | `e2e/security.go` |
 | `RestTemplate`, `WebClient`, OpenFeign | `httpclient`: retries for idempotent calls, per-endpoint circuit breaker, timeouts, trace and request-id forwarding, typed JSON helpers | `e2e/upstream.go` |
 | Resilience4j | `resilience`: timeout, retry, circuit breaker, bulkhead, rate limiter, hedging, fallback, load shedding | `e2e/resilience.go` |
+| Spring Boot Admin, reading Actuator metrics by hand | `graft diagnose --url ...`: error rates, latency, pool waits, slow named queries, backlogs, open circuits, each with a suggestion; `--fail-on critical` as a deploy gate | `e2e/diagnose_test.go` |
 | Actuator | `actuator.Module()`: `/healthz`, `/readyz`, `/startupz`, Prometheus `/metrics`, `/_graft/info,beans,config,routes,loggers,pprof` | `e2e/app.go` |
 | Micrometer + OpenTelemetry agent | `otel.Module()`: spans for every request, SQL statement, transaction, job and message; `traceparent` propagated through database rows and message headers | `e2e/app.go` |
 | Bucket4j / Resilience4j `@RateLimiter` on a controller method | `Endpoint.RateLimit: web.PerMinute(5)` (per signed-in user, else per client IP; 429 `RATE_LIMITED` with `Retry-After`); `.CountByIP()` for login-style endpoints | `web/ratelimit.go` |

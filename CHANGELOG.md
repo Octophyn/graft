@@ -11,6 +11,18 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **`graft diagnose`** (CLI). A live analysis of a running instance from its
+  management endpoints: `/metrics` read twice, `--window` apart (default
+  30s), plus `/readyz`, `/_graft/info` and the dev tools' recent queries.
+  Reports failing readiness and migrations, HTTP and gRPC error rates and p95
+  latency per route (`--slow`), load shedding, database pool waits, slow and
+  failing named queries, job queue growth and dead jobs, consumer lag and
+  dead-lettering, outbox lag and parked messages, open circuit breakers,
+  failing upstreams, cache hit ratios and runtime trends, each with evidence
+  and a suggestion. `--json`, and `--fail-on critical|warning` for deploy
+  gates. Read-only: GET requests to the given URL only; the token
+  (`--token` or `GRAFT_ACTUATOR_TOKEN`) is never printed.
+
 - **Cross-protocol API descriptor** (core, `web`, `rpc`, `messaging`,
   `messaging/protobuf`, `jobs`, `events`; experimental). `graft.api.json` and
   Graft Docs now describe gRPC methods (`rpc`), topics with their consumer

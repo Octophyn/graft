@@ -10,7 +10,7 @@ import (
 // completion. A test keeps it in step with main's dispatch.
 var commandTree = map[string][]string{
 	"new": nil, "run": nil, "build": nil, "check": nil, "test": nil, "fmt": nil, "vet": nil,
-	"lint": nil, "vuln": nil, "routes": nil, "health": nil, "version": nil, "doctor": nil,
+	"lint": nil, "vuln": nil, "routes": nil, "health": nil, "diagnose": nil, "version": nil, "doctor": nil,
 	"generate": nil, "dev": nil, "upgrade": nil, "tool": nil, "ops": nil, "help": nil,
 	"console": nil, "call": nil, "sbom": nil, "graph": nil, "mock": nil,
 	"config":     {"validate", "show", "explain", "secrets"},

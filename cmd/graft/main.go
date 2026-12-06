@@ -44,6 +44,9 @@ Usage:
         Every HTTP endpoint with who may call it and the errors it declares.
   graft health [--url u] [--path /readyz] [--timeout 3s]
         Probe a running application; exits non-zero unless it answers 2xx.
+  graft diagnose [--url u] [--token t] [--window 30s] [--slow 250ms] [--json] [--fail-on critical|warning]
+        Analyse a running instance: errors, latency, saturation, slow queries,
+        backlogs, open circuits, with a suggestion for each finding.
   graft version
         The CLI's version and the Graft modules the current project uses.
 
@@ -208,6 +211,8 @@ func main() {
 		err = cmdDB(args)
 	case "logs":
 		err = cmdLogs(args)
+	case "diagnose":
+		err = cmdDiagnose(args)
 	case "console":
 		err = runToolCommand("console", args)
 	case "ops":
