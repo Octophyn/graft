@@ -56,6 +56,7 @@ If one thing is going to surprise a Spring developer it is the first row: there 
 | Spring Security resource server (JWT/OIDC), API keys, CORS | `security.Module(...)`; per endpoint `Auth: web.Authenticated()` or `web.Scopes("users:write")` | `e2e/security.go` |
 | `RestTemplate`, `WebClient`, OpenFeign | `httpclient`: retries for idempotent calls, per-endpoint circuit breaker, timeouts, trace and request-id forwarding, typed JSON helpers | `e2e/upstream.go` |
 | Resilience4j | `resilience`: timeout, retry, circuit breaker, bulkhead, rate limiter, hedging, fallback, load shedding | `e2e/resilience.go` |
+| ArchUnit, Spring Modulith's module boundaries (`ApplicationModules.verify()`) | `graft.arch.yaml` with `graft arch check` (also in `graft check`): isolated features with a public package, layers, denied and allowed imports, a baseline for existing code | `cmd/graft/arch_test.go` |
 | Spring Boot Admin, reading Actuator metrics by hand | `graft diagnose --url ...`: error rates, latency, pool waits, slow named queries, backlogs, open circuits, each with a suggestion; `--fail-on critical` as a deploy gate | `e2e/diagnose_test.go` |
 | Actuator | `actuator.Module()`: `/healthz`, `/readyz`, `/startupz`, Prometheus `/metrics`, `/_graft/info,beans,config,routes,loggers,pprof` | `e2e/app.go` |
 | Micrometer + OpenTelemetry agent | `otel.Module()`: spans for every request, SQL statement, transaction, job and message; `traceparent` propagated through database rows and message headers | `e2e/app.go` |

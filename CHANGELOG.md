@@ -11,6 +11,17 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **`graft arch`** (CLI). Architecture rules over the import graph, in
+  `graft.arch.yaml`: `features` (features kept apart, with `public`
+  packages), `layers` (each imports only the layers below; `strict` for the
+  next one only), `deny` and `allow` (with `from`/`except`, import paths,
+  module-relative patterns and `std`), `severity` and `tests`. `graft arch
+  check` reports each violation with the import's file and line (`--json`;
+  exit 1 on an error rule) and warns about patterns that match nothing;
+  `--update-baseline` accepts existing violations so only new ones fail.
+  `graft arch graph` (Mermaid or DOT) and `graft arch init` (a starter file
+  from the layout). `graft check` runs the rules when the file exists.
+
 - **`graft diagnose`** (CLI). A live analysis of a running instance from its
   management endpoints: `/metrics` read twice, `--window` apart (default
   30s), plus `/readyz`, `/_graft/info` and the dev tools' recent queries.

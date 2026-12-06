@@ -367,6 +367,7 @@ const checkUsage = `graft check [pkg] [--profile prod] [--skip step,...] [--offl
               configuration for that profile binds and validates, and its
               production-readiness checks pass
     upgrade   graft upgrade --fail-on error: no use of removed or renamed API
+    arch      graft arch check: the rules of graft.arch.yaml (when there is one)
   Every step runs (unless --fail-fast) and a summary follows; the exit status
   is non-zero if any failed. The doctor step builds the application with the
   profile's configuration: provide the environment variables it requires
@@ -422,6 +423,12 @@ func cmdCheck(args []string) error {
 		{"vuln", func() error { return cmdVuln(nil) }},
 		{"doctor", func() error { return cmdDoctor([]string{pkg, "--profile", profile, "--fail-on", "error"}) }},
 		{"upgrade", func() error { return cmdUpgrade([]string{"--fail-on", "error", "."}) }},
+		{"arch", func() error {
+			if _, err := os.Stat(archFile); err != nil {
+				return errSkipped
+			}
+			return archCheckCmd(nil)
+		}},
 	}
 	type result struct {
 		name, status string

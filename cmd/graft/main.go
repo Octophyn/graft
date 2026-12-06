@@ -44,6 +44,9 @@ Usage:
         Every HTTP endpoint with who may call it and the errors it declares.
   graft health [--url u] [--path /readyz] [--timeout 3s]
         Probe a running application; exits non-zero unless it answers 2xx.
+  graft arch check [--json] [--update-baseline] | arch graph [--format mermaid|dot] | arch init
+        Architecture rules from graft.arch.yaml: features kept apart, layers
+        importing downwards, denied and allowed imports.
   graft diagnose [--url u] [--token t] [--window 30s] [--slow 250ms] [--json] [--fail-on critical|warning]
         Analyse a running instance: errors, latency, saturation, slow queries,
         backlogs, open circuits, with a suggestion for each finding.
@@ -213,6 +216,8 @@ func main() {
 		err = cmdLogs(args)
 	case "diagnose":
 		err = cmdDiagnose(args)
+	case "arch":
+		err = cmdArch(args)
 	case "console":
 		err = runToolCommand("console", args)
 	case "ops":

@@ -25,6 +25,7 @@ var commandTree = map[string][]string{
 	"tenants":    {"migrate", "status"},
 	"db":         {"seed", "schema", "dsn", "query", "shell", "check", "gen"},
 	"logs":       {"level"},
+	"arch":       {"check", "graph", "init"},
 	"secret":     {"new"},
 	"password":   {"hash", "verify"},
 	"security":   {"check"},
