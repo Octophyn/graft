@@ -173,8 +173,7 @@ func parseQueryFileFor(file, src string, backslash bool) ([]*parsedQuery, error)
 		if cur == nil {
 			return nil
 		}
-		sql := strings.TrimSpace(strings.Join(body, "\n"))
-		sql = strings.TrimSpace(strings.TrimSuffix(sql, ";"))
+		sql := trimSQLTail(strings.Join(body, "\n"), backslash)
 		if sql == "" {
 			return fmt.Errorf("db: %s:%d: query %s has no SQL", file, cur.Line, cur.Name)
 		}
@@ -190,6 +189,22 @@ func parseQueryFileFor(file, src string, backslash bool) ([]*parsedQuery, error)
 	for i, raw := range lines {
 		line := strings.TrimSpace(raw)
 		if rest, ok := strings.CutPrefix(line, "-- name:"); ok {
+			// Comment lines right above the header (no blank line between) are
+			// this query's doc, as before the first query; trailing blank and
+			// comment lines are not part of the previous query's SQL.
+			if cur != nil {
+				end := len(body)
+				for end > 0 && strings.HasPrefix(strings.TrimSpace(body[end-1]), "--") {
+					end--
+				}
+				for _, l := range body[end:] {
+					doc = append(doc, strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(l), "--")))
+				}
+				body = body[:end]
+				for len(body) > 0 && (strings.TrimSpace(body[len(body)-1]) == "" || strings.HasPrefix(strings.TrimSpace(body[len(body)-1]), "--")) {
+					body = body[:len(body)-1]
+				}
+			}
 			if err := flush(); err != nil {
 				return nil, err
 			}
@@ -333,6 +348,65 @@ func listAnnotation(a string) (string, []string, bool) {
 }
 
 var errPositional = errors.New("use named parameters (:name), not positional ones ($1)")
+
+// trimSQLTail removes what follows a query's last token (whitespace and
+// comments) and its final ;, so the SQL can be wrapped (graft db check runs a
+// read inside SELECT * FROM (...)) and checked for a second statement.
+// Literals are read as scanSQL reads them.
+func trimSQLTail(sql string, backslash bool) string {
+	end := 0 // just after the last byte that is not whitespace or a comment
+	for i, n := 0, len(sql); i < n; {
+		c := sql[i]
+		switch {
+		case c == '-' && i+1 < n && sql[i+1] == '-':
+			for i < n && sql[i] != '\n' {
+				i++
+			}
+		case c == '/' && i+1 < n && sql[i+1] == '*':
+			k := strings.Index(sql[i+2:], "*/")
+			if k < 0 {
+				return strings.TrimSpace(sql) // unterminated: scanSQL reports it
+			}
+			i += k + 4
+		case c == '\'' || c == '"' || c == '`':
+			escapes := c == '\'' && (backslash || (i > 0 && (sql[i-1] == 'E' || sql[i-1] == 'e') && (i < 2 || !isIdentPart(sql[i-2]))))
+			j := i + 1
+			for j < n && !(sql[j] == c && (j+1 >= n || sql[j+1] != c)) {
+				if sql[j] == c || (escapes && sql[j] == '\\') {
+					j++ // a doubled quote or an escaped byte
+				}
+				j++
+			}
+			i = min(j+1, n)
+			end = i
+		case c == '$' && i+1 < n && (sql[i+1] == '$' || isIdentStart(sql[i+1])):
+			j := i + 1
+			for j < n && sql[j] != '$' && isIdentPart(sql[j]) {
+				j++
+			}
+			if j < n && sql[j] == '$' {
+				tag := sql[i : j+1]
+				if k := strings.Index(sql[j+1:], tag); k >= 0 {
+					i = j + 1 + k + len(tag)
+					end = i
+					continue
+				}
+			}
+			i = j
+			end = i
+		case c == ' ' || c == '\t' || c == '\r' || c == '\n':
+			i++
+		default:
+			i++
+			end = i
+		}
+	}
+	sql = strings.TrimSpace(sql[:end])
+	if strings.HasSuffix(sql, ";") {
+		return trimSQLTail(sql[:len(sql)-1], backslash)
+	}
+	return sql
+}
 
 // splitParams scans sql as standard SQL (see scanSQL).
 func splitParams(sql string) (parts []sqlPart, params []QueryParam, question bool, err error) {

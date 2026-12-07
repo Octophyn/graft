@@ -172,3 +172,55 @@ INSERT INTO orders (tenant_id, customer, total, note) VALUES (:tenant, :customer
 		t.Fatalf("too long a list: %v", err)
 	}
 }
+
+// A comment block right above a header documents that query; it is not the
+// end of the previous query's SQL (where its ; would read as a second
+// statement).
+func TestDocCommentsBetweenQueries(t *testing.T) {
+	qs, err := parseQueryFile("f.sql", `-- First doc.
+-- name: A :many
+SELECT 1 WHERE x = :x;
+
+-- Second doc,
+-- two lines.
+-- name: B :one
+SELECT 2; -- trailing note
+
+-- name: C :exec
+DELETE FROM t WHERE id = :id;
+-- loose comment
+
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []struct{ name, doc, sql string }{
+		{"A", "First doc.", "SELECT 1 WHERE x = :x"},
+		{"B", "Second doc,\ntwo lines.", "SELECT 2"},
+		{"C", "", "DELETE FROM t WHERE id = :id"},
+	}
+	for i, w := range want {
+		if qs[i].Name != w.name || qs[i].Doc != w.doc || qs[i].SQL != w.sql {
+			t.Errorf("%s: doc %q sql %q, want %q %q", qs[i].Name, qs[i].Doc, qs[i].SQL, w.doc, w.sql)
+		}
+	}
+}
+
+func TestTrimSQLTail(t *testing.T) {
+	for in, want := range map[string]string{
+		"SELECT 1;":                        "SELECT 1",
+		"SELECT 1 ; -- note\n/* more */\n": "SELECT 1",
+		"SELECT ';' -- x":                  "SELECT ';'",
+		"SELECT $$ ; -- $$;":               "SELECT $$ ; -- $$",
+		"SELECT 'a''b';;":                  "SELECT 'a''b'",
+		"SELECT \"--\" FROM t":             "SELECT \"--\" FROM t",
+		"SELECT 1; DELETE FROM t":          "SELECT 1; DELETE FROM t",
+	} {
+		if got := trimSQLTail(in, false); got != want {
+			t.Errorf("%q -> %q, want %q", in, got, want)
+		}
+	}
+	if got := trimSQLTail(`SELECT 'it\'s;' -- x`, true); got != `SELECT 'it\'s;'` {
+		t.Errorf("MySQL escapes: %q", got)
+	}
+}
