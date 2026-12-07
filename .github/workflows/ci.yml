@@ -65,7 +65,8 @@ jobs:
               *) range="" ;;
             esac
             if [ -n "$range" ] && ! echo "$BEFORE" | grep -qE '^0+$' && files=$(git diff --name-only "$range" 2>/dev/null); then
-              code=$(printf '%s\n' "$files" | grep -v -E '\.md$' ; printf '%s\n' "$files" | grep -E '^cmd/graft/templates/')
+              # grep exits 1 when nothing matches: never let that end the step (bash -e).
+              code=$( { printf '%s\n' "$files" | grep -v -E '\.md$' || true; printf '%s\n' "$files" | grep -E '^cmd/graft/templates/' || true; } )
               if [ -n "$files" ] && [ -z "$(printf '%s' "$code" | tr -d '[:space:]')" ]; then
                 run=false
                 reason="only Markdown changed"
