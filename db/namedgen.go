@@ -534,7 +534,7 @@ func slicesHas(list []string, v string) bool {
 func referencedTables(q *parsedQuery, cat *catalog) []string {
 	seen := map[string]bool{}
 	var out []string
-	for _, w := range sqlIdentifiers(q.SQL) {
+	for _, w := range q.words {
 		if _, ok := cat.byTable[w]; ok && !seen[w] {
 			seen[w] = true
 			out = append(out, w)
@@ -569,7 +569,7 @@ func columnSource(name string, tables []string, cat *catalog) (catColumn, bool) 
 // table but the first after FROM for LEFT JOIN, every table for RIGHT and
 // FULL joins.
 func outerJoined(q *parsedQuery, tables []string) map[string]bool {
-	words := sqlIdentifiers(q.SQL)
+	words := q.words
 	left, all := false, false
 	for i, w := range words {
 		if (w == "left") && i+1 < len(words) && (words[i+1] == "join" || words[i+1] == "outer") {
@@ -700,7 +700,8 @@ func leadingIdent(s string) string {
 }
 
 // insertLists returns the column list and the VALUES items of an INSERT,
-// parameters written as ":name".
+// parameters written as ":name". Items are split at top-level commas, so
+// function calls and literals inside a value stay whole.
 func insertLists(q *parsedQuery) (cols, vals []string, ok bool) {
 	var b strings.Builder
 	for _, p := range q.parts {
@@ -711,30 +712,52 @@ func insertLists(q *parsedQuery) (cols, vals []string, ok bool) {
 		}
 	}
 	s := b.String()
-	open := strings.IndexByte(s, '(')
 	up := strings.ToUpper(s)
 	vi := strings.Index(up, "VALUES")
-	if open < 0 || vi < 0 || open > vi {
+	open := strings.IndexByte(s, '(')
+	if vi < 0 || open < 0 || open > vi {
 		return nil, nil, false
 	}
-	closeCols := strings.IndexByte(s[open:], ')')
+	cols, end, ok := splitTuple(s, open, q.backslash)
+	if !ok || end > vi {
+		return nil, nil, false
+	}
 	vOpen := strings.IndexByte(s[vi:], '(')
-	if closeCols < 0 || vOpen < 0 {
+	if vOpen < 0 {
 		return nil, nil, false
 	}
-	vOpen += vi
-	vClose := strings.IndexByte(s[vOpen:], ')')
-	if vClose < 0 {
-		return nil, nil, false
-	}
-	split := func(x string) []string {
-		var out []string
-		for _, f := range strings.Split(x, ",") {
-			out = append(out, strings.TrimSpace(f))
+	vals, _, ok = splitTuple(s, vi+vOpen, q.backslash)
+	return cols, vals, ok
+}
+
+// splitTuple splits the parenthesised list that opens at s[open] into its
+// top-level items (trimmed), skipping literals and nested parentheses; end
+// is the index of its closing parenthesis.
+func splitTuple(s string, open int, backslash bool) (items []string, end int, ok bool) {
+	depth, start := 0, open+1
+	for i := open; i < len(s); i++ {
+		switch c := s[i]; c {
+		case '\'', '"', '`':
+			for i++; i < len(s) && s[i] != c; i++ {
+				if c == '\'' && backslash && s[i] == '\\' {
+					i++
+				}
+			}
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 {
+				return append(items, strings.TrimSpace(s[start:i])), i, true
+			}
+		case ',':
+			if depth == 1 {
+				items = append(items, strings.TrimSpace(s[start:i]))
+				start = i + 1
+			}
 		}
-		return out
 	}
-	return split(s[open+1 : open+closeCols]), split(s[vOpen+1 : vOpen+vClose]), true
+	return nil, 0, false
 }
 
 func paramIsList(q *parsedQuery, name string) bool {

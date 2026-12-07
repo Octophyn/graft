@@ -2,11 +2,14 @@ package codegentest
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/Octophyn/graft/errs"
 	"github.com/Octophyn/graft/web"
 )
 
@@ -71,3 +74,17 @@ func TestRegisteredFormatsAgree(t *testing.T) {
 }
 
 var _ web.Format = testFormat{}
+
+// A failure varies on Accept, in JSON too, once a format is registered.
+func TestFailuresVaryOnAccept(t *testing.T) {
+	r := web.NewRouter()
+	r.RegisterFormat(testFormat{})
+	web.Get(r, "/x", web.Endpoint[web.Empty, web.Empty]{Run: func(context.Context, web.Empty) (web.Empty, error) {
+		return web.Empty{}, errs.NotFound("NOPE", "no")
+	}})
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest("GET", "/x", nil))
+	if w.Code != 404 || w.Header().Get("Vary") != "Accept" {
+		t.Fatalf("%d %v", w.Code, w.Header())
+	}
+}

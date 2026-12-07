@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -378,7 +379,12 @@ func cmdDiagnose(args []string) error {
 	if token == "" {
 		token = os.Getenv("GRAFT_ACTUATOR_TOKEN")
 	}
-	t := &diagTarget{base: base, token: token, client: &http.Client{Timeout: timeout}}
+	if token != "" && base.Scheme == "http" && !loopbackHost(base.Hostname()) {
+		return fmt.Errorf("refusing to send the actuator token in clear text to %s: use https, or a loopback address (an SSH tunnel or kubectl port-forward)", base.Redacted())
+	}
+	t := &diagTarget{base: base, token: token, client: &http.Client{Timeout: timeout,
+		// Never follow a redirect: it could carry the token to another scheme or host.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	ctx := context.Background()
 
 	in := diagInput{window: window, slow: slow}
@@ -403,7 +409,7 @@ func cmdDiagnose(args []string) error {
 			in.ready = &r
 		}
 	} else {
-		return fmt.Errorf("%s does not answer: %w", base, err)
+		return fmt.Errorf("%s does not answer: %w", base.Redacted(), err)
 	}
 	if window > 0 {
 		if in.old, err = t.metrics(ctx); err != nil {
@@ -441,10 +447,33 @@ func cmdDiagnose(args []string) error {
 	return nil
 }
 
+// loopbackHost reports a host that is this machine.
+func loopbackHost(h string) bool {
+	if h == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
+}
+
+// printable removes control characters (terminal escape sequences included)
+// from text that came from the target.
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '\t' {
+			return ' '
+		}
+		if r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
 func printFindings(w io.Writer, target, app string, window time.Duration, fs []Finding) {
 	head := "graft diagnose " + target
 	if app != "" {
-		head += ": " + app
+		head += ": " + printable(app)
 	}
 	if window > 0 {
 		head += ", over " + window.String()
@@ -453,12 +482,12 @@ func printFindings(w io.Writer, target, app string, window time.Duration, fs []F
 	counts := map[string]int{}
 	for _, f := range fs {
 		counts[f.Severity]++
-		fmt.Fprintf(w, "\n%-8s  %-10s  %s\n", strings.ToUpper(f.Severity), f.Area, f.Title)
+		fmt.Fprintf(w, "\n%-8s  %-10s  %s\n", strings.ToUpper(f.Severity), f.Area, printable(f.Title))
 		if f.Evidence != "" {
-			fmt.Fprintf(w, "%22s%s\n", "", f.Evidence)
+			fmt.Fprintf(w, "%22s%s\n", "", printable(f.Evidence))
 		}
 		if f.Suggestion != "" {
-			fmt.Fprintf(w, "%22s-> %s\n", "", f.Suggestion)
+			fmt.Fprintf(w, "%22s-> %s\n", "", printable(f.Suggestion))
 		}
 	}
 	if len(fs) == 0 {

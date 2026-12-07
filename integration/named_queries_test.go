@@ -36,6 +36,7 @@ var (
 	itImport = db.CopyFrom[itNew]("ItImport")
 	itCount  = db.One[string, int]("ItCount")
 	itBump   = db.Exec[string]("ItBump")
+	itExcl   = db.Many[itFind, string]("ItExclude")
 )
 
 // Named queries on the real databases: placeholders ($n reused on Postgres,
@@ -72,6 +73,9 @@ SELECT COUNT(*) FROM orders WHERE tenant_id = :tenant AND customer = :customer;
 
 -- name: ItBump :execrows
 UPDATE orders SET total = total + 1 WHERE tenant_id = :tenant AND customer = :customer;
+
+-- name: ItExclude :many
+SELECT DISTINCT customer FROM orders WHERE tenant_id = :tenant AND id NOT IN (:ids) AND customer <> :customer ORDER BY customer;
 `
 		q := e.open(t, dsn, db.MigrationSet{})
 		if err := q.LoadQueries(fstest.MapFS{"q/orders.sql": {Data: []byte(queries)}}, "q"); err != nil {
@@ -141,6 +145,14 @@ UPDATE orders SET total = total + 1 WHERE tenant_id = :tenant AND customer = :cu
 		}
 		if got, _ := itList.Run(acme, q, itFind{Customer: "nobody", Min: 0}); len(got) != 0 {
 			t.Fatalf("an empty IN list matches nothing: %+v", got)
+		}
+		// An empty NOT IN excludes nothing (NOT IN (NULL) IS NOT FALSE), on every engine.
+		carl := map[bool]string{true: ",carl"}[e.name == "postgres"] // created above on Postgres only
+		if got, err := itExcl.Run(acme, q, itFind{Customer: "bulk"}); err != nil || strings.Join(got, ",") != "ada,bob"+carl {
+			t.Fatalf("NOT IN () on %s: %v %v", e.name, got, err)
+		}
+		if got, err := itExcl.Run(acme, q, itFind{Customer: "bulk", IDs: []int64{1}}); err != nil || strings.Join(got, ",") != "bob"+carl {
+			t.Fatalf("NOT IN (1) on %s: %v %v", e.name, got, err)
 		}
 		if n, err := itCount.Run(acme, q, "ada"); err != nil || n != 1 {
 			t.Fatalf("the tenant keeps globex's ada out: %d %v", n, err)

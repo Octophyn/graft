@@ -29,7 +29,7 @@ The exact exported API of the v1 modules is recorded in [`api/`](api/README.md) 
 - **Configuration.** Documented keys keep their meaning and defaults; new keys have defaults that preserve old behaviour. A key is renamed or removed only after a deprecation.
 - **Operations.** Log attribute names (`request_id`, `trace_id`, `tenant`...), metric names and health endpoint paths follow the same rule.
 - **Deprecation.** A deprecated API (`// Deprecated:` in its doc comment) stays for at least two minor releases and is removed no earlier than the next major version.
-- **Go versions.** The minimum is the `go` line of the modules' `go.mod`: Go 1.27.0. CI tests every change on that minimum and on the latest stable release. The minimum is raised only in a minor release, and the change is noted in the changelog. Build with the latest patch release of your Go version: patch releases fix vulnerabilities in the standard library.
+- **Go versions.** The minimum is the `go` line of the modules' `go.mod`: Go 1.27.4. CI tests every change on that minimum and on the latest stable release. The minimum is raised only in a minor release, and the change is noted in the changelog. Build with the latest patch release of your Go version: patch releases fix vulnerabilities in the standard library.
 
 ## What is not promised
 

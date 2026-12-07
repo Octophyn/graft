@@ -135,3 +135,21 @@ func TestConnectionLimitAndHSTSFindings(t *testing.T) {
 		t.Fatalf("HSTS on: %v", out)
 	}
 }
+
+func TestGoToolchainCheck(t *testing.T) {
+	for v, older := range map[string]bool{"go1.27.3": true, "go1.27.0": true, "go1.27rc1": true, "go1.26.9": true,
+		"go1.27.4": false, "go1.27.10": false, "go1.28": false, "go1.28rc1": false, "go1.27.4 X:boringcrypto": false} {
+		if got := goOlder(v, minSafeGo); got != older {
+			t.Errorf("goOlder(%q) = %v", v, got)
+		}
+	}
+	var got []string
+	add := func(level, where, msg string) { got = append(got, level+" "+where+" "+msg) }
+	goToolchainCheck(graft.Report{GoVersion: "go1.27.3", App: graft.Info{Profile: "prod"}}, add)
+	goToolchainCheck(graft.Report{GoVersion: "go1.27.3", App: graft.Info{Profile: "dev"}}, add)
+	goToolchainCheck(graft.Report{GoVersion: "go1.27.4", App: graft.Info{Profile: "prod"}}, add)
+	goToolchainCheck(graft.Report{}, add) // an application built before the field existed
+	if len(got) != 2 || !strings.HasPrefix(got[0], "error go go1.27.3") || !strings.Contains(got[0], "GO-2026-6859") || !strings.HasPrefix(got[1], "warning") {
+		t.Fatalf("%q", got)
+	}
+}

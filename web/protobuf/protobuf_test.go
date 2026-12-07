@@ -7,12 +7,14 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"testing"
 
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/descriptorpb"
+	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 
 	"github.com/Octophyn/graft/errs"
@@ -149,5 +151,30 @@ func TestDocsListProtobufOnlyForMessages(t *testing.T) {
 		if (e.Path == "/greet") != has {
 			t.Errorf("%s: %s", e.Path, b)
 		}
+	}
+}
+
+// The strict check walks a message in time and memory proportional to its
+// size, however deep: a deeply nested google.protobuf.Value must not cost
+// gigabytes.
+func TestStrictCheckIsLinearInDepth(t *testing.T) {
+	v := structpb.NewNullValue()
+	for range 4900 {
+		v = structpb.NewListValue(&structpb.ListValue{Values: []*structpb.Value{v}})
+	}
+	body, err := proto.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ms0, ms1 runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&ms0)
+	var dst *structpb.Value
+	if err := (format{}).Decode(bytes.NewReader(body), &dst, true); err != nil {
+		t.Fatal(err)
+	}
+	runtime.ReadMemStats(&ms1)
+	if got := ms1.TotalAlloc - ms0.TotalAlloc; got > 64<<20 {
+		t.Fatalf("decoding a %d-byte body allocated %d MB", len(body), got>>20)
 	}
 }

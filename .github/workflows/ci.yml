@@ -8,7 +8,7 @@
 #   - a change of Markdown files only (outside the templates) runs nothing.
 # Pushes to dev are not built again: the pull request that made them was.
 #
-# Both matrix jobs always report, under the same names ("ci (go 1.27.0)",
+# Both matrix jobs always report, under the same names ("ci (go 1.27.4)",
 # "ci (go stable)"): a job with nothing to do skips its steps and passes in
 # seconds, so a required status check is never left waiting.
 name: ci
@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        go: ["1.27.0", "stable"]
+        go: ["1.27.4", "stable"]
     name: ci (go ${{ matrix.go }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -65,7 +65,8 @@ jobs:
               *) range="" ;;
             esac
             if [ -n "$range" ] && ! echo "$BEFORE" | grep -qE '^0+$' && files=$(git diff --name-only "$range" 2>/dev/null); then
-              code=$(printf '%s\n' "$files" | grep -v -E '\.md$' ; printf '%s\n' "$files" | grep -E '^cmd/graft/templates/')
+              # grep exits 1 when nothing matches: never let that end the step (bash -e).
+              code=$( { printf '%s\n' "$files" | grep -v -E '\.md$' || true; printf '%s\n' "$files" | grep -E '^cmd/graft/templates/' || true; } )
               if [ -n "$files" ] && [ -z "$(printf '%s' "$code" | tr -d '[:space:]')" ]; then
                 run=false
                 reason="only Markdown changed"

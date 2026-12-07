@@ -11,6 +11,37 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+- **Go 1.27.4 is the minimum** for every module (was 1.27.0). Go 1.27.0
+  through 1.27.3 carry GO-2026-6859: a client can crash an HTTP/1 server
+  through `http.MaxBytesReader`, which `web` uses to bound every request
+  body. With the go directive at 1.27.4, the go command fetches a fixed
+  toolchain (or, with `GOTOOLCHAIN=local`, refuses an older one) instead of
+  building a vulnerable service. `graft doctor` reports an application built
+  with an older Go (an error for the prod profile), from the new
+  `Report.GoVersion`. CI tests on Go 1.27.4 and the latest stable Go.
+
+- **Hardening of the unreleased named queries, formats and `graft diagnose`**
+  (from a security review; behaviour as now documented):
+  - `db`: query files are read with the dialect's string rules (backslash
+    escapes only on MySQL and in Postgres `E'...'`), and the table checks use
+    the same reading, so a literal can no longer hide a tenant table or
+    `:tenant`; a `;` inside a query is refused. The startup tenant check needs
+    one `tenant_id = :tenant` condition per tenant-scoped table (assignments
+    in `SET` do not count) and looks in every schema and at views.
+    `readonly` refuses data-modifying CTEs, `SELECT ... INTO` and locking
+    reads. An empty list under `NOT IN` now excludes nothing (it matched
+    nothing); lists beyond the statement's parameter limit fail with 400
+    `TOO_MANY_VALUES`; `:copyfrom` rows and `INSERT` columns may hold
+    literals and function calls.
+  - `web/protobuf`: the strict unknown-field check costs time and memory in
+    proportion to the message (a deep `google.protobuf.Value` could allocate
+    gigabytes). `web/msgpack`: conversion is linear in the value's size, nests
+    as deep as JSON (10000), and refuses out-of-range timestamps. `web`:
+    failures carry `Vary: Accept` once a format is registered.
+  - `graft diagnose`: refuses to send the token over plain http to another
+    machine, does not follow redirects, strips control characters from what
+    the target sends, and rejects metric lines with no name.
+
 - **Request formats and MessagePack/protobuf** (`web`, new modules
   `web/msgpack` and `web/protobuf`; experimental). `Router.RegisterDecoder`
   and `Router.RegisterFormat` read request bodies in other media types by
@@ -76,10 +107,10 @@ here, and `graft upgrade` reports the ones it can detect in your code.
   `db_query_errors_total`. `graft generate` emits reflection-free row codecs
   for the declared types (`db.RegisterRowCodec`, internal). New CLI commands:
   `graft db check [--json]` (result columns against the row types, unused and
-  missing queries, lints; nothing is executed but reads in a rolled-back
-  read-only transaction) and `graft db gen --out <file.go>` (parameter and row
-  types and declarations from the schema; `--check` for CI). `db.Scan`/
-  `QueryAll` now honour `db:"name"` and `db:"-"` field tags.
+  missing queries, lints; nothing is executed but reads, in a transaction
+  that is rolled back (read-only on Postgres and MySQL)) and `graft db gen --out <file.go>` (parameter and row
+  types and declarations from the schema; `--check` for CI). `db.QueryAll`/
+  `db.QueryOne` now honour `db:"name"` and `db:"-"` field tags.
 
 - **Message codecs: protobuf and Avro** (`messaging/protobuf`,
   `messaging/avro`, new modules). `protobuf.Codec[*pb.T]()` for generated

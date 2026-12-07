@@ -1,6 +1,6 @@
 module github.com/Octophyn/graft/secrets/gcp
 
-go 1.27.0
+go 1.27.4
 
 require (
 	cloud.google.com/go v0.123.0 // indirect

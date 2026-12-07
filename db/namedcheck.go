@@ -78,10 +78,18 @@ func (d *DB) queryProblems(ctx context.Context) ([]error, int, error) {
 		if q.ReadOnly {
 			if op := operation(sql); op != "SELECT" && op != "WITH" && op != "VALUES" && op != "TABLE" {
 				problems = append(problems, fmt.Errorf("%s is marked readonly but is a %s", where, op))
+			} else if w := writingWord(q.parsedQuery); w != "" {
+				problems = append(problems, fmt.Errorf("%s is marked readonly but contains %s", where, strings.ToUpper(w)))
 			}
 		}
-		if t := touchedTenantTable(q.parsedQuery, tenantTables); t != "" && !q.UsesTenant() && !q.NoTenant {
-			problems = append(problems, fmt.Errorf("%s uses the tenant-scoped table %s without :tenant: add `%s = :tenant` to its filter, or `-- graft: tenant=off` if it deliberately spans tenants", where, t, tenantColumnName))
+		if !q.NoTenant {
+			if tables := touchedTenantTables(q.parsedQuery, tenantTables); len(tables) > 0 {
+				if filters := tenantFilters(q.parsedQuery); filters < len(tables) {
+					problems = append(problems, fmt.Errorf("%s uses the tenant-scoped table%s %s but has %d `%s = :tenant` condition%s: each tenant-scoped table needs one (in WHERE or ON, or the %s column of an INSERT), or `-- graft: tenant=off` if it deliberately spans tenants",
+						where, map[bool]string{true: "s", false: ""}[len(tables) > 1], strings.Join(tables, ", "), filters, tenantColumnName,
+						map[bool]string{true: "s", false: ""}[filters != 1], tenantColumnName))
+				}
+			}
 		}
 		st, err := d.pool.PrepareContext(ctx, sql)
 		if err != nil {
@@ -128,16 +136,20 @@ func (q *namedQuery) sampleSQL(ds []queryDecl) (string, error) {
 	return sql, nil
 }
 
-// tenantTables lists the tables (lower-cased) that have the tenant column.
+// tenantTables lists the tables and views (lower-cased) that have the tenant
+// column, in every schema (a same-named table elsewhere makes the check
+// stricter, never looser).
 func (d *DB) tenantTables(ctx context.Context) (map[string]bool, error) {
 	var query string
 	switch d.dialect.Name() {
 	case "postgres":
-		query = "SELECT table_name FROM information_schema.columns WHERE column_name = '" + tenantColumnName + "' AND table_schema = current_schema()"
+		// Every schema, not only the current one: a table reached through the
+		// search path or by a schema-qualified name is scoped too.
+		query = "SELECT table_name FROM information_schema.columns WHERE column_name = '" + tenantColumnName + "' AND table_schema NOT IN ('pg_catalog', 'information_schema') AND table_schema NOT LIKE 'pg\\_%'"
 	case "mysql":
-		query = "SELECT table_name FROM information_schema.columns WHERE column_name = '" + tenantColumnName + "' AND table_schema = DATABASE()"
+		query = "SELECT table_name FROM information_schema.columns WHERE column_name = '" + tenantColumnName + "' AND table_schema NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys')"
 	case "sqlite":
-		query = "SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type = 'table' AND p.name = '" + tenantColumnName + "'"
+		query = "SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type IN ('table', 'view') AND p.name = '" + tenantColumnName + "'"
 	default:
 		return map[string]bool{}, nil // a dialect Graft does not know: no tenant check
 	}
@@ -157,67 +169,123 @@ func (d *DB) tenantTables(ctx context.Context) (map[string]bool, error) {
 	return out, rows.Err()
 }
 
-// touchedTenantTable returns a tenant-scoped table the query names, or "".
-// Names are matched as whole identifiers in the SQL text (outside strings and
-// comments, which splitParams already separated from the parameters).
-func touchedTenantTable(q *parsedQuery, tables map[string]bool) string {
-	if len(tables) == 0 {
-		return ""
-	}
-	for _, w := range sqlIdentifiers(q.SQL) {
-		if tables[w] {
+// writingWord returns a keyword that makes a statement write (a data-modifying
+// CTE, SELECT ... INTO, a locking read), or "". readonly is a static check of
+// the query's words; it does not open a read-only transaction.
+func writingWord(q *parsedQuery) string {
+	for i, w := range q.words {
+		switch w {
+		case "insert", "update", "delete", "merge", "into", "truncate", "drop", "alter", "create", "grant", "lock", "call", "copy":
+			if w == "update" && i > 0 && q.words[i-1] == "for" {
+				return "for update"
+			}
 			return w
+		case "share":
+			if i > 0 && q.words[i-1] == "for" {
+				return "for share"
+			}
 		}
 	}
 	return ""
 }
 
-// sqlIdentifiers lists the lower-cased words of sql outside string literals
-// and comments, with quotes and schema prefixes removed.
-func sqlIdentifiers(sql string) []string {
+// touchedTenantTables lists the tenant-scoped tables the query names.
+func touchedTenantTables(q *parsedQuery, tables map[string]bool) []string {
 	var out []string
-	n := len(sql)
-	for i := 0; i < n; {
-		c := sql[i]
-		switch {
-		case c == '\'':
-			j := i + 1
-			for j < n && !(sql[j] == '\'' && (j+1 >= n || sql[j+1] != '\'')) {
-				if sql[j] == '\'' {
-					j++
-				}
-				j++
-			}
-			i = j + 1
-		case c == '-' && i+1 < n && sql[i+1] == '-':
-			for i < n && sql[i] != '\n' {
-				i++
-			}
-		case c == '/' && i+1 < n && sql[i+1] == '*':
-			end := strings.Index(sql[i+2:], "*/")
-			if end < 0 {
-				return out
-			}
-			i += end + 4
-		case c == '"' || c == '`':
-			j := strings.IndexByte(sql[i+1:], c)
-			if j < 0 {
-				return out
-			}
-			out = append(out, strings.ToLower(sql[i+1:i+1+j]))
-			i += j + 2
-		case isIdentStart(c):
-			j := i
-			for j < n && isIdentPart(sql[j]) {
-				j++
-			}
-			out = append(out, strings.ToLower(sql[i:j]))
-			i = j
-		default:
-			i++
+	seen := map[string]bool{}
+	for _, w := range q.words {
+		if tables[w] && !seen[w] {
+			seen[w] = true
+			out = append(out, w)
 		}
 	}
 	return out
+}
+
+// tenantFilters counts the places :tenant scopes a table: compared for
+// equality with a tenant_id column (WHERE, ON; an assignment in SET does not
+// count), or written to the tenant_id column of an INSERT.
+func tenantFilters(q *parsedQuery) int {
+	n := 0
+	inSet := func(before string) bool {
+		up := strings.ToUpper(before)
+		set := strings.LastIndex(up, " SET ")
+		return set >= 0 && !strings.Contains(up[set:], " WHERE ") && !strings.Contains(up[set:], " FROM ")
+	}
+	var prefix strings.Builder
+	for i, p := range q.parts {
+		if p.param != TenantParam {
+			if p.param != "" {
+				prefix.WriteString("?")
+			} else {
+				prefix.WriteString(p.text)
+			}
+			continue
+		}
+		before := prefix.String()
+		after := ""
+		if i+1 < len(q.parts) {
+			after = q.parts[i+1].text
+		}
+		if col := eqColumnBefore(before); col == tenantColumnName && !inSet(before) {
+			n++
+		} else if col := eqColumnAfter(after); col == tenantColumnName {
+			n++
+		}
+		prefix.WriteString("?")
+	}
+	if operation(q.SQL) == "INSERT" {
+		if cols, vals, ok := insertLists(q); ok && len(cols) == len(vals) {
+			for k, v := range vals {
+				if v == ":"+TenantParam && unquoteIdent(cols[k]) == tenantColumnName {
+					n++
+				}
+			}
+		}
+	}
+	return n
+}
+
+// eqColumnBefore is the column in "<col> =" at the end of s (alias and
+// quotes removed), or "" when s does not end in an equality.
+func eqColumnBefore(s string) string {
+	s = strings.TrimRight(s, " \t\r\n")
+	if !strings.HasSuffix(s, "=") || strings.HasSuffix(s, "==") {
+		return ""
+	}
+	s = strings.TrimSuffix(s, "=")
+	if s != "" && strings.ContainsRune("<>!:", rune(s[len(s)-1])) {
+		return ""
+	}
+	s = strings.TrimRight(s, " \t\r\n")
+	i := len(s)
+	for i > 0 && (isIdentPart(s[i-1]) || s[i-1] == '.' || s[i-1] == '"' || s[i-1] == '`') {
+		i--
+	}
+	return unquoteIdent(s[i:])
+}
+
+// eqColumnAfter is the column in "= <col>" at the start of s.
+func eqColumnAfter(s string) string {
+	s = strings.TrimLeft(s, " \t\r\n")
+	if !strings.HasPrefix(s, "=") || strings.HasPrefix(s, "==") {
+		return ""
+	}
+	s = strings.TrimLeft(s[1:], " \t\r\n")
+	i := 0
+	for i < len(s) && (isIdentPart(s[i]) || s[i] == '.' || s[i] == '"' || s[i] == '`') {
+		i++
+	}
+	return unquoteIdent(s[:i])
+}
+
+// unquoteIdent is a column name without its table and quotes, lower-cased.
+func unquoteIdent(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.LastIndexByte(s, '.'); i >= 0 {
+		s = s[i+1:]
+	}
+	return strings.ToLower(strings.Trim(s, "\"`"))
 }
 
 // declaredQueries is for graft db check: every declaration with whether a

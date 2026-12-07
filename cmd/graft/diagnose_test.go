@@ -235,3 +235,39 @@ func TestDiagnoseCommand(t *testing.T) {
 		}
 	}
 }
+
+// The token is never sent in clear text off this machine, never follows a
+// redirect, and what the target sends cannot drive the terminal.
+func TestDiagnoseProtectsTheTokenAndTheTerminal(t *testing.T) {
+	t.Setenv("GRAFT_ACTUATOR_TOKEN", "s3cret")
+	_, err := stdio(t, "", func() error { return cmdDiagnose([]string{"--url", "http://orders.internal:9090", "--window", "0"}) })
+	if err == nil || !strings.Contains(err.Error(), "clear text") || strings.Contains(err.Error(), "s3cret") {
+		t.Fatalf("plain http to another host: %v", err)
+	}
+
+	var leaked atomic.Value
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		leaked.Store(r.Header.Get("Authorization"))
+	}))
+	defer elsewhere.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/readyz" {
+			_, _ = w.Write([]byte(`{"status":"UP"}`))
+			return
+		}
+		http.Redirect(w, r, elsewhere.URL+r.URL.Path, http.StatusFound)
+	}))
+	defer srv.Close()
+	if _, err := stdio(t, "", func() error { return cmdDiagnose([]string{"--url", srv.URL, "--window", "0"}) }); err == nil || !strings.Contains(err.Error(), "302") {
+		t.Fatalf("a redirect is not followed: %v", err)
+	}
+	if v, _ := leaked.Load().(string); v != "" {
+		t.Fatalf("the token reached another server: %q", v)
+	}
+
+	var b strings.Builder
+	printFindings(&b, "x", "app\x1b]0;pwned\x07", 0, []Finding{{Severity: "info", Area: "http", Title: "GET /a\x1b[2J\r\nfake line", Evidence: "\u009b31m \x9b"}})
+	if strings.ContainsAny(b.String(), "\x1b\x07\r\u009b") || strings.Contains(b.String(), "\nfake line") {
+		t.Fatalf("control characters reach the terminal: %q", b.String())
+	}
+}

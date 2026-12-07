@@ -1,6 +1,6 @@
 module github.com/Octophyn/graft/secrets/azure
 
-go 1.27.0
+go 1.27.4
 
 require (
 	github.com/Azure/azure-sdk-for-go/sdk/internal v1.13.0 // indirect

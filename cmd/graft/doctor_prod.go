@@ -16,6 +16,55 @@ import (
 // In the prod profile a risky setting is a warning or error. In any other
 // profile the same setting is only an info, so a developer is not nagged; run
 // `graft doctor --profile prod` to see what production would say.
+// minSafeGo is the oldest Go release without a known vulnerability that
+// reaches a Graft service: GO-2026-6859 (an HTTP/1 server crash through
+// MaxBytesReader, which bounds every request body) is fixed in 1.27.4.
+// Raise it with the go directive of the modules when a new one lands.
+const minSafeGo = "go1.27.4"
+
+// goToolchainCheck reports an application built with a Go older than
+// minSafeGo: an error for production, a warning elsewhere.
+func goToolchainCheck(rep graft.Report, add func(level, where, msg string)) {
+	if rep.GoVersion == "" || !strings.HasPrefix(rep.GoVersion, "go1.") || !goOlder(rep.GoVersion, minSafeGo) {
+		return
+	}
+	level := "warning"
+	if isProdProfile(rep.App.Profile) {
+		level = "error"
+	}
+	add(level, "go "+rep.GoVersion, "built with a Go that has a known vulnerability (GO-2026-6859: a client can crash the HTTP/1 server); build with "+minSafeGo+" or newer")
+}
+
+// goOlder reports whether Go release a ("go1.27.3") is older than b.
+func goOlder(a, b string) bool {
+	pa, pb := goParts(a), goParts(b)
+	for i := range pa {
+		if pa[i] != pb[i] {
+			return pa[i] < pb[i]
+		}
+	}
+	return false
+}
+
+// goParts reads "go1.27.3" (or "go1.27rc1", "go1.27") as {1, 27, 3}; a
+// pre-release counts as patch -1.
+func goParts(v string) [3]int {
+	var out [3]int
+	v = strings.TrimPrefix(v, "go")
+	if i := strings.IndexAny(v, " +-"); i >= 0 {
+		v = v[:i] // "go1.27.3 X:nocoverageredesign", devel suffixes
+	}
+	for i, f := range strings.SplitN(v, ".", 3) {
+		if j := strings.IndexAny(f, "rcbeta"); j >= 0 {
+			f = f[:j]
+			out[2] = -1
+		}
+		n, _ := strconv.Atoi(f)
+		out[i] = n
+	}
+	return out
+}
+
 func productionChecks(rep graft.Report, add func(level, where, msg string)) {
 	prod := isProdProfile(rep.App.Profile)
 	cfg := map[string]string{}
