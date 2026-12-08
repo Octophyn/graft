@@ -1,7 +1,7 @@
-github.com/Octophyn/graft v0.1.0 h1:bWdCecEd06LeVPfQnP0oyVTiM9UREAnnsDon/FPqpvs=
-github.com/Octophyn/graft v0.1.0/go.mod h1:gdKP3LmDqbdfEiOZOb6GYPZ1TaWakqrBfxJuCJmnSug=
-github.com/Octophyn/graft/cache v0.1.0 h1:Tvm9Z0dwI77mLKqTy4hAjE0njcThBL/++tGWWA7OxNo=
-github.com/Octophyn/graft/cache v0.1.0/go.mod h1:kfBCBwDOLDrYG2njK2+zuKzdbdTme053PPLMZBOUFPs=
+github.com/Octophyn/graft v0.2.0 h1:A7Pi/0fhEkcfwHDn630ofjAAAI1BdCpkl7w7gPfAhtU=
+github.com/Octophyn/graft v0.2.0/go.mod h1:BKdCT2rgHkAC1Ytq6R9zVmMrRgCCYz3+7viYVcOogb0=
+github.com/Octophyn/graft/cache v0.2.0 h1:Imfx1NRaKc3bcwwietE5Hfp/wCpZ5fL98aDFPhTLKFs=
+github.com/Octophyn/graft/cache v0.2.0/go.mod h1:1oNtX3dvxT12YTMJC8P3n9ICZ1C1KOxqw4fnbSph1G8=
 github.com/alicebob/miniredis/v2 v2.41.0 h1:LnpAh9DPc7EVkpykUnub2L+yPnZF1INHaNvdCMJSmqI=
 github.com/alicebob/miniredis/v2 v2.41.0/go.mod h1:TcL7YfarKPGDAthEtl5NBeHZfeUQj6OXMm/+iu5cLMM=
 github.com/bsm/ginkgo/v2 v2.12.0 h1:Ny8MWAHyOepLGlLKYmXG4IEkioBysk6GpaRTLC8zwWs=
