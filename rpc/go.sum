@@ -1,9 +1,9 @@
-github.com/Octophyn/graft v0.1.0 h1:bWdCecEd06LeVPfQnP0oyVTiM9UREAnnsDon/FPqpvs=
-github.com/Octophyn/graft v0.1.0/go.mod h1:gdKP3LmDqbdfEiOZOb6GYPZ1TaWakqrBfxJuCJmnSug=
-github.com/Octophyn/graft/resilience v0.1.0 h1:oqzSZvdwz4qZ0ry45FHVDAHf4tcv6LI1j0a1yxrFQP0=
-github.com/Octophyn/graft/resilience v0.1.0/go.mod h1:PDPECHKUpnuz2qCB5t5XfSU2k0ZvCaLx2c/4sqIk/yE=
-github.com/Octophyn/graft/web v0.1.0 h1:2RnM4yO9YpGKaq6+mE+JLqNlIWyc1IX1lnO8ZHC+acY=
-github.com/Octophyn/graft/web v0.1.0/go.mod h1:1ejfVR4YZ4StqD80icLh5KV6WqEMg7wuDIs7p9yZi44=
+github.com/Octophyn/graft v0.2.0 h1:A7Pi/0fhEkcfwHDn630ofjAAAI1BdCpkl7w7gPfAhtU=
+github.com/Octophyn/graft v0.2.0/go.mod h1:BKdCT2rgHkAC1Ytq6R9zVmMrRgCCYz3+7viYVcOogb0=
+github.com/Octophyn/graft/resilience v0.2.0 h1:zyWB+/sDs97tuMN8zRfRoQkeQyD+IsNDDV8OzvFZ69Y=
+github.com/Octophyn/graft/resilience v0.2.0/go.mod h1:+/9rQM/EU4sEnG82vzHvOzizjzgrxZPJcMIKcgBrQbo=
+github.com/Octophyn/graft/web v0.2.0 h1:coVNfFtx4Lv3+Y/GIuUwggj1Yd41rbx0v7FnkEu3CTU=
+github.com/Octophyn/graft/web v0.2.0/go.mod h1:qaBlX05RvTOuhzCGkYMstQF5pszr2C3xpNJBCvzpNLE=
 github.com/golang/protobuf v1.5.4 h1:i7eJL8qZTpSEXOPTxNKhASYpMn+8e5Q6AdndVa1dWek=
 github.com/golang/protobuf v1.5.4/go.mod h1:lnTiLA8Wa4RWRcIUkrtSVa5nRhsEGBg48fD6rSs7xps=
 github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=
