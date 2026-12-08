@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"regexp"
 	"strings"
 	"testing"
@@ -28,4 +29,17 @@ func TestDependabotCoversEveryModule(t *testing.T) {
 			t.Errorf("module %s (go.work) is missing from .github/dependabot.yml", dir)
 		}
 	}
+}
+
+// benchMinimal is the sample application the command tests build and run.
+// It is the bench/minimal package of another module, reachable only through
+// the workspace (go.work): a module tested on its own, as scripts/release.sh
+// tests each one (GOWORK=off), skips these tests.
+func benchMinimal(t *testing.T) string {
+	t.Helper()
+	out, err := exec.Command("go", "env", "GOWORK").Output()
+	if gowork := strings.TrimSpace(string(out)); err != nil || gowork == "" || gowork == "off" {
+		t.Skip("needs the workspace: bench/minimal is another module (GOWORK=off here)")
+	}
+	return "../../bench/minimal"
 }
