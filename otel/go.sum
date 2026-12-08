@@ -1,9 +1,9 @@
-github.com/Octophyn/graft v0.1.0 h1:bWdCecEd06LeVPfQnP0oyVTiM9UREAnnsDon/FPqpvs=
-github.com/Octophyn/graft v0.1.0/go.mod h1:gdKP3LmDqbdfEiOZOb6GYPZ1TaWakqrBfxJuCJmnSug=
-github.com/Octophyn/graft/actuator v0.1.0 h1:4izjWJw/+dIxUnhPapojYxuBOt056XpVgcbWprwCbz8=
-github.com/Octophyn/graft/actuator v0.1.0/go.mod h1:x80UNs3g+92PwUFifcFgWSPzAbnQGtA+LN11bJeBoq0=
-github.com/Octophyn/graft/web v0.1.0 h1:2RnM4yO9YpGKaq6+mE+JLqNlIWyc1IX1lnO8ZHC+acY=
-github.com/Octophyn/graft/web v0.1.0/go.mod h1:1ejfVR4YZ4StqD80icLh5KV6WqEMg7wuDIs7p9yZi44=
+github.com/Octophyn/graft v0.2.0 h1:A7Pi/0fhEkcfwHDn630ofjAAAI1BdCpkl7w7gPfAhtU=
+github.com/Octophyn/graft v0.2.0/go.mod h1:BKdCT2rgHkAC1Ytq6R9zVmMrRgCCYz3+7viYVcOogb0=
+github.com/Octophyn/graft/actuator v0.2.0 h1:EvCqT3z89VlPXBM2CaRDp/p5S405N9YPp8JTWHJAi6U=
+github.com/Octophyn/graft/actuator v0.2.0/go.mod h1:OAF697Kn72NssWn9b6B3GpiCQRHCsaPoYBGIHsFqc78=
+github.com/Octophyn/graft/web v0.2.0 h1:coVNfFtx4Lv3+Y/GIuUwggj1Yd41rbx0v7FnkEu3CTU=
+github.com/Octophyn/graft/web v0.2.0/go.mod h1:qaBlX05RvTOuhzCGkYMstQF5pszr2C3xpNJBCvzpNLE=
 github.com/cenkalti/backoff/v7 v7.0.3 h1:oJlXCmDgfNcGYViwioz1cZ1kHebejP4OLfJ/gqMQVWA=
 github.com/cenkalti/backoff/v7 v7.0.3/go.mod h1:qcKBGwsu4hpxHtQ8tWYsQ+ifzx2+sS+Xx/3jfe30lI8=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=
