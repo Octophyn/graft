@@ -41,7 +41,7 @@ require (
 
 require (
 	cloud.google.com/go/secretmanager v1.25.0
-	github.com/Octophyn/graft v0.1.0
+	github.com/Octophyn/graft v0.2.0
 	google.golang.org/api v0.317.0
 	google.golang.org/grpc v1.85.0
 )
