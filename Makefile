@@ -4,15 +4,28 @@ MODULES := $(shell go list -m -f '{{.Dir}}')
 V1      := . web db actuator security test   # modules that carry the v1 API promise (see STABILITY.md)
 GRAFT   := bin/graft
 
-.PHONY: all ci test template-check perf-check integration integration-versions autobahn vet fmt generate-check api-check api-update unpromised upgrade-check docs-lint bin fuzz vuln
+.PHONY: all ci tidy-check test template-check perf-check integration integration-versions autobahn vet fmt generate-check api-check api-update unpromised upgrade-check docs-lint bin fuzz vuln
 
 all: ci
 
 # What CI runs.
-ci: fmt vet test generate-check api-check upgrade-check docs-lint template-check
+ci: fmt vet tidy-check test generate-check api-check upgrade-check docs-lint template-check
 
 bin:
 	@mkdir -p bin && go build -o $(GRAFT) ./cmd/graft
+
+# The unpublished modules (bench, e2e, integration) reach every Graft module
+# through a replace to its directory, so they build without fetching the
+# private repository; and their go.mod must be tidy on their own (GOWORK=off),
+# as Dependabot reads them. A release raises the Graft modules' versions:
+# rerun `GOWORK=off go mod tidy` in each of them when this fails.
+INTERNAL := bench e2e integration
+tidy-check:
+	@for d in $(INTERNAL); do \
+	  missing=$$(cd $$d && GOWORK=off go list -m -f '{{if and (not .Main) (not .Replace)}}{{.Path}}{{end}}' all | grep '^github.com/Octophyn/graft' || true); \
+	  if [ -n "$$missing" ]; then echo "$$d: these Graft modules need a replace => ../<dir> in $$d/go.mod:"; echo "$$missing"; exit 1; fi; \
+	  (cd $$d && GOWORK=off go mod tidy -diff >/dev/null) || { echo "$$d/go.mod is not tidy on its own: run (cd $$d && GOWORK=off go mod tidy)"; exit 1; }; \
+	done
 
 fmt:
 	@test -z "$$(gofmt -l .)" || (gofmt -l . && echo "gofmt: the files above need formatting" && exit 1)

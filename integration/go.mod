@@ -3,13 +3,13 @@ module github.com/Octophyn/graft/integration
 go 1.27.4
 
 require (
-	github.com/Octophyn/graft v0.0.2
-	github.com/Octophyn/graft/cache v0.0.2
+	github.com/Octophyn/graft v0.1.0
+	github.com/Octophyn/graft/cache v0.1.0
 	github.com/Octophyn/graft/cache/redis v0.0.0-00010101000000-000000000000
-	github.com/Octophyn/graft/db v0.0.2
+	github.com/Octophyn/graft/db v0.1.0
 	github.com/Octophyn/graft/httpclient v0.0.2
 	github.com/Octophyn/graft/jobs v0.0.0-00010101000000-000000000000
-	github.com/Octophyn/graft/messaging v0.0.2
+	github.com/Octophyn/graft/messaging v0.1.0
 	github.com/Octophyn/graft/messaging/kafka v0.0.0
 	github.com/Octophyn/graft/messaging/nats v0.0.0-00010101000000-000000000000
 	github.com/Octophyn/graft/otel v0.0.0
@@ -19,9 +19,9 @@ require (
 	github.com/Octophyn/graft/secrets/azure v0.0.0
 	github.com/Octophyn/graft/secrets/gcp v0.0.0
 	github.com/Octophyn/graft/secrets/vault v0.0.0
-	github.com/Octophyn/graft/security v0.0.2
+	github.com/Octophyn/graft/security v0.1.0
 	github.com/Octophyn/graft/security/oauth2 v0.0.1
-	github.com/Octophyn/graft/web v0.0.2
+	github.com/Octophyn/graft/web v0.1.0
 	github.com/aws/aws-sdk-go-v2 v1.49.0
 	github.com/aws/aws-sdk-go-v2/config v1.33.26
 	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.51.3
@@ -50,7 +50,7 @@ require (
 	github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azsecrets v1.5.1 // indirect
 	github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/internal v1.2.0 // indirect
 	github.com/AzureAD/microsoft-authentication-library-for-go v1.10.1 // indirect
-	github.com/Octophyn/graft/resilience v0.0.2 // indirect
+	github.com/Octophyn/graft/resilience v0.1.0 // indirect
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.7 // indirect
 	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.12 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.15 // indirect
