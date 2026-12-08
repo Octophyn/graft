@@ -4,7 +4,7 @@ MODULES := $(shell go list -m -f '{{.Dir}}')
 V1      := . web db actuator security test   # modules that carry the v1 API promise (see STABILITY.md)
 GRAFT   := bin/graft
 
-.PHONY: all ci tidy-check test template-check perf-check integration integration-versions autobahn vet fmt generate-check api-check api-update unpromised upgrade-check docs-lint bin fuzz vuln
+.PHONY: all ci ci-slow tidy-check test template-check perf-check integration integration-versions autobahn vet fmt generate-check api-check api-update unpromised upgrade-check docs-lint bin fuzz vuln
 
 all: ci
 
@@ -36,6 +36,13 @@ vet:
 test:
 	@for d in $(MODULES); do echo "== $$d"; (cd $$d && go test -race -count=1 ./...) || exit 1; done
 	@echo "== bench (allocation budgets, no race detector)"; cd bench && go test -count=1 -run 'TestBudget|TestStartup' .
+
+# The tests as GitHub runs them: two CPUs (its runners have two) and the
+# race detector. Timing bugs (a leak, a race) that a fast machine hides show
+# here; run it before pushing a change to shutdown or concurrency code.
+ci-slow:
+	@command -v taskset >/dev/null || { echo "ci-slow needs taskset (util-linux)"; exit 1; }
+	taskset -c 0,1 $(MAKE) test
 
 # Real services (Postgres, MySQL, Redis, Kafka, NATS) under podman, then the integration module.
 # Not part of `make ci`: it needs podman and a few GB of images. A missing service fails, not skips.

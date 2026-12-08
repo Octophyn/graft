@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	stdsql "database/sql"
 	"database/sql/driver"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	msqlite "modernc.org/sqlite"
 )
@@ -102,5 +104,58 @@ func TestTenantConnectorSeesTheTenant(t *testing.T) {
 	}
 	if got := strings.Join(log.seen, ","); got != "tenant/acme,tenant/globex" {
 		t.Fatalf("TenantConnector was asked for %q", got)
+	}
+}
+
+// A tenant database whose open is still in flight when Stop runs is closed by
+// Stop once the open finishes, not left open after it.
+func TestTenantOpenInFlightDuringStopIsClosed(t *testing.T) {
+	entered, release := make(chan struct{}), make(chan struct{})
+	connect := func(in ConnectInput) (driver.Connector, error) {
+		close(entered)
+		<-release
+		probe, err := stdsql.Open("sqlite", in.Config.DSN)
+		if err != nil {
+			return nil, err
+		}
+		drv := probe.Driver()
+		_ = probe.Close()
+		return dsnConnector{dsn: in.Config.DSN, drv: drv}, nil
+	}
+	tdb, err := NewTenantDBs(Config{Driver: "sqlite", DSN: fmt.Sprintf("file:inflight_{tenant}_%d?mode=memory&cache=shared", dbSeq.Add(1)),
+		MaxOpenConns: 2, MaxIdleConns: 2, PingTimeout: 1e9}, quiet, "dev", MigrationSet{}, TenantConnector(connect))
+	if err != nil {
+		t.Fatal(err)
+	}
+	type result struct {
+		d   *DB
+		err error
+	}
+	opened := make(chan result, 1)
+	go func() {
+		d, err := tdb.ForTenant(context.Background(), "acme")
+		opened <- result{d, err}
+	}()
+	<-entered // the open is in flight
+	stopped := make(chan error, 1)
+	go func() { stopped <- tdb.Stop(context.Background()) }()
+	select {
+	case <-stopped:
+		t.Fatal("Stop returned while an open was in flight: that database would be left open")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	if err := <-stopped; err != nil {
+		t.Fatal(err)
+	}
+	r := <-opened
+	if r.err != nil {
+		t.Fatalf("the open in flight: %v", r.err)
+	}
+	if err := r.d.Pool().Ping(); err == nil || !strings.Contains(err.Error(), "closed") {
+		t.Fatalf("the database opened during Stop is still open: %v", err)
+	}
+	if _, err := tdb.ForTenant(context.Background(), "globex"); err == nil {
+		t.Fatal("no database opens after Stop")
 	}
 }

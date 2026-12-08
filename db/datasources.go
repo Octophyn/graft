@@ -253,8 +253,7 @@ func (ds *Datasources) Close() error { return ds.closeAll() }
 func (ds *Datasources) closeAll() error {
 	var errs []error
 	for name, d := range ds.dbs {
-		_ = d.health.Close()
-		if err := d.pool.Close(); err != nil {
+		if err := d.Close(); err != nil {
 			errs = append(errs, fmt.Errorf("datasource %q: %w", name, err))
 		}
 	}

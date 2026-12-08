@@ -69,6 +69,7 @@ func startApp(t *testing.T) (base string, app *graft.App) {
 // startAppIn is startApp with the configuration files read from dir.
 func startAppIn(t *testing.T, dir string) (base string, app *graft.App) {
 	t.Helper()
+	expectDatabasesClosed(t)
 	// Capture every span in memory (synchronously) so the test can inspect traces.
 	telemetryOptions = []otel.Option{otel.WithSpanProcessor(sdktrace.NewSimpleSpanProcessor(spans)), otel.WithMetricExporter(exportedMetrics)}
 	// Real config files (config/config.yaml) plus flags, as in production.

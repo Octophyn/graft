@@ -94,7 +94,7 @@ func (t *TenantDBs) ForTenant(ctx context.Context, id string) (*DB, error) {
 	t.mu.Lock()
 	if t.closed {
 		t.mu.Unlock()
-		return nil, errors.New("db: the tenant databases are closed")
+		return nil, errTenantsClosed
 	}
 	e := t.entries[id]
 	if e == nil {
@@ -161,6 +161,10 @@ func (t *TenantDBs) Stop(ctx context.Context) error {
 	t.mu.Unlock()
 	var errs []error
 	for id, e := range entries {
+		// An open in flight finishes first (Once.Do waits for it), so its
+		// database is closed here rather than left open after Stop; an open
+		// not yet started will not start.
+		e.once.Do(func() { e.err = errTenantsClosed })
 		if e.db != nil {
 			if err := e.db.Stop(ctx); err != nil {
 				errs = append(errs, fmt.Errorf("tenant %q: %w", id, err))
@@ -169,6 +173,8 @@ func (t *TenantDBs) Stop(ctx context.Context) error {
 	}
 	return errors.Join(errs...)
 }
+
+var errTenantsClosed = errors.New("db: the tenant databases are closed")
 
 // HealthName implements graft.HealthChecker.
 func (t *TenantDBs) HealthName() string { return "tenant-databases" }

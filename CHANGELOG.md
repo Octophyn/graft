@@ -17,6 +17,14 @@ Every module is at `v0.2.0`, including the first release of `events`,
 `messaging/avro`, `messaging/protobuf`, `messaging/rabbitmq`, `messaging/sqs`,
 `web/msgpack` and `web/protobuf`. Every module now requires Go 1.27.4.
 
+- **Tenant databases opened during shutdown are closed** (`db`). A
+  `TenantDBs.ForTenant` whose open was still in flight when `Stop` ran left
+  that tenant's database open (and raced on it): `Stop` now waits for opens in
+  flight and closes what they opened; opens after `Stop` fail. Tests can track
+  databases left open with `GRAFT_DB_TRACK` (`db.OpenDatabases`, internal);
+  the e2e suite fails a test that leaves one open, with the stack that opened
+  it. `make ci-slow` runs the tests on two CPUs, as GitHub's runners do.
+
 - **A failed startup releases what it built** (core, `db`). When
   `graft.New` fails (an invalid configuration, a failing invoke) or `Start`
   fails, the components the container constructed that implement
