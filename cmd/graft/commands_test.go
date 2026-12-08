@@ -287,7 +287,7 @@ func TestAppCommandsOnAMinimalApp(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds an application")
 	}
-	app := "../../bench/minimal"
+	app := benchMinimal(t)
 	out, err := stdio(t, "", func() error { return cmdRoutes([]string{app, "--json"}) })
 	if err != nil || !strings.Contains(out, `"/hello"`) {
 		t.Fatalf("routes: %v\n%s", err, out)

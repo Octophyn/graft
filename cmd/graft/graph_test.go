@@ -107,7 +107,7 @@ func TestGraphCommand(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds an application")
 	}
-	app := "../../bench/minimal"
+	app := benchMinimal(t)
 	out, err := stdio(t, "", func() error { return cmdGraph([]string{app}) })
 	if err != nil || !strings.Contains(out, "*web.Server") || !strings.Contains(out, "components") {
 		t.Fatalf("%v\n%s", err, out)

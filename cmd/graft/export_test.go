@@ -84,7 +84,7 @@ func TestExportOpenAPIAndCheck(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds an application")
 	}
-	app := "../../bench/minimal"
+	app := benchMinimal(t)
 	file := filepath.Join(t.TempDir(), "openapi.json")
 	if _, err := stdio(t, "", func() error { return cmdExport([]string{"openapi", app, "--out", file}) }); err != nil {
 		t.Fatal(err)

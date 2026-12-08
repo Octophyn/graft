@@ -168,7 +168,7 @@ func TestMockCommandBuildsFromAnApp(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds an application")
 	}
-	arts, err := docArtifacts("../../bench/minimal", "dev")
+	arts, err := docArtifacts(benchMinimal(t), "dev")
 	if err != nil {
 		t.Fatal(err)
 	}
