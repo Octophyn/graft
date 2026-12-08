@@ -81,7 +81,7 @@ func leakedGoroutines(before map[string][]string, wait time.Duration) []string {
 		var extra []string
 		for key, stacks := range now {
 			if n := len(stacks) - len(before[key]); n > 0 {
-				extra = append(extra, stacks[:n]...)
+				extra = append(extra, newest(stacks, before[key], n)...)
 			}
 		}
 		if len(extra) == 0 || time.Now().After(deadline) {
@@ -90,6 +90,36 @@ func leakedGoroutines(before map[string][]string, wait time.Duration) []string {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+// newest picks n of stacks that were not running before (by goroutine id),
+// so a report shows the goroutines that leaked, not older ones started at the
+// same place.
+func newest(stacks, before []string, n int) []string {
+	old := map[string]bool{}
+	for _, s := range before {
+		old[goroutineID(s)] = true
+	}
+	var out []string
+	for _, s := range stacks {
+		if !old[goroutineID(s)] && len(out) < n {
+			out = append(out, s)
+		}
+	}
+	for _, s := range stacks { // ids reused: fill up with any
+		if len(out) >= n {
+			break
+		}
+		if old[goroutineID(s)] {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// goroutineID is the "goroutine 12" of a stack's first line.
+func goroutineID(stack string) string {
+	return idRe.FindString(stack)
 }
 
 func joinStacks(s []string) string { return strings.Join(s, "\n\n") }

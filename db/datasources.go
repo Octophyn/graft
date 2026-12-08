@@ -185,6 +185,7 @@ func NewDatasources(raw *config.Config, log *slog.Logger, info graft.Info, def *
 		}
 		for _, q := range set.specs[name].queries {
 			if err := d.LoadQueries(q.fsys, q.dir); err != nil {
+				_ = d.Close() // not in ds.dbs yet: closeAll would miss it
 				ds.closeAll()
 				return nil, fmt.Errorf("db: datasource %q: %w", name, err)
 			}
@@ -244,6 +245,10 @@ func (ds *Datasources) Start(ctx context.Context) error {
 // Stop closes the declared datasources (the default one is closed by its own
 // lifecycle).
 func (ds *Datasources) Stop(context.Context) error { return ds.closeAll() }
+
+// Close closes every declared datasource's pools, as Stop does; safe to call
+// more than once (a failed startup releases them through it).
+func (ds *Datasources) Close() error { return ds.closeAll() }
 
 func (ds *Datasources) closeAll() error {
 	var errs []error

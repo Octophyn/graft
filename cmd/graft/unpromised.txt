@@ -81,6 +81,7 @@ github.com/Octophyn/graft/db	TenantDBs.RunTool	internal	part of the protocol bet
 github.com/Octophyn/graft/db	TenantParam	experimental	named queries may change in a minor release.
 github.com/Octophyn/graft/db	WithQueries	experimental	named queries may change in a minor release.
 github.com/Octophyn/graft/db/lock	*	experimental	the lock API may change in a minor release.
+github.com/Octophyn/graft/di	Container.Constructed	internal	used by graft to release what a failed New or Start built.
 github.com/Octophyn/graft/di	Container.TypedProviders	internal	for diagnostics and tests.
 github.com/Octophyn/graft/di	ErrNoScope	experimental	transient and scoped components may change in a minor release.
 github.com/Octophyn/graft/di	Factory	experimental	transient and scoped components may change in a minor release.
