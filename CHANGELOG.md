@@ -11,6 +11,12 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+## 2026-12-08: v0.2.0 of every module
+
+Every module is at `v0.2.0`, including the first release of `events`,
+`messaging/avro`, `messaging/protobuf`, `messaging/rabbitmq`, `messaging/sqs`,
+`web/msgpack` and `web/protobuf`. Every module now requires Go 1.27.4.
+
 - **Go 1.27.4 is the minimum** for every module (was 1.27.0). Go 1.27.0
   through 1.27.3 carry GO-2026-6859: a client can crash an HTTP/1 server
   through `http.MaxBytesReader`, which `web` uses to bound every request

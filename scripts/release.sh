@@ -58,6 +58,8 @@ PREFIX="$(awk '$1=="module"{print $2; exit}' go.mod)"   # the root module path, 
 ORDER=(
   .
   web
+  web/msgpack
+  web/protobuf
   actuator
   cache
   cache/redis
