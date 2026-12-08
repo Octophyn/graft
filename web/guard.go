@@ -38,6 +38,9 @@ type Access struct {
 	Auth     *AuthSpec  // the declared requirement; nil if none was declared
 	Public   bool       // the endpoint is explicitly open (Endpoint.Public)
 	Tenant   TenantMode // whether the endpoint is tenant-scoped
+	// RateLimit is the endpoint's declared limit (Endpoint.RateLimit), nil if
+	// none; a guard enforces it per caller (see RateLimitSpec).
+	RateLimit *RateLimitSpec
 }
 
 // Guard decides whether a request may reach an endpoint. The security module

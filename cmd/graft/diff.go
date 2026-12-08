@@ -40,6 +40,10 @@ func diffDescriptors(oldD, newD map[string]any) []Change {
 			d.add("info", key, "endpoint added")
 		}
 	}
+	d.rpc(oldD, newD)
+	d.topics(oldD, newD)
+	d.jobs(oldD, newD)
+	d.events(oldD, newD)
 	d.errorCatalog(oldD, newD)
 	d.types()
 
@@ -110,21 +114,7 @@ func (d *differ) endpoint(key string, o, n map[string]any) {
 			d.add("info", key, "response "+st+" added")
 		}
 	}
-	// auth
-	oa, na := o["auth"], n["auth"]
-	switch {
-	case oa == nil && na != nil:
-		d.add("breaking", key, "authentication now required")
-	case oa != nil && na == nil:
-		d.add("info", key, "authentication no longer required")
-	case oa != nil && na != nil:
-		os, ns := strSet(obj(oa)["scopes"]), strSet(obj(na)["scopes"])
-		for _, s := range sortedKeys(ns) {
-			if !os[s] {
-				d.add("breaking", key, "new required scope "+s)
-			}
-		}
-	}
+	d.auth(key, o, n)
 	// lifecycle
 	if o["deprecated"] == nil && n["deprecated"] != nil {
 		d.add("info", key, "deprecated"+replacementNote(obj(n["deprecated"])))
@@ -147,6 +137,27 @@ func (d *differ) endpoint(key string, o, n map[string]any) {
 		if !ne[c] {
 			d.add("info", key, "no longer returns error "+c)
 		}
+	}
+}
+
+// auth compares the access declarations of an endpoint or a gRPC method.
+func (d *differ) auth(key string, o, n map[string]any) {
+	oa, na := o["auth"], n["auth"]
+	switch {
+	case oa == nil && na != nil:
+		d.add("breaking", key, "authentication now required")
+	case oa != nil && na == nil:
+		d.add("info", key, "authentication no longer required")
+	case oa != nil && na != nil:
+		os, ns := strSet(obj(oa)["scopes"]), strSet(obj(na)["scopes"])
+		for _, s := range sortedKeys(ns) {
+			if !os[s] {
+				d.add("breaking", key, "new required scope "+s)
+			}
+		}
+	}
+	if ot, nt := str(o["tenant"]), str(n["tenant"]); ot != nt && nt == "required" {
+		d.add("breaking", key, "a tenant is now required")
 	}
 }
 
@@ -322,6 +333,20 @@ func (d *differ) classifyTypes(versions ...map[string]any) {
 			for _, r := range list(m["responses"]) {
 				walk(str(obj(r)["type"]), d.resTypes)
 			}
+		}
+		for _, r := range list(v["rpc"]) {
+			walk(str(obj(r)["request"]), d.reqTypes)
+			walk(str(obj(r)["response"]), d.resTypes)
+		}
+		// A message or a job payload is written by one side and read by the
+		// other (a job already queued is read by the next release): both.
+		for _, t := range list(v["topics"]) {
+			walk(str(obj(t)["message"]), d.reqTypes)
+			walk(str(obj(t)["message"]), d.resTypes)
+		}
+		for _, j := range list(v["jobs"]) {
+			walk(str(obj(j)["payload"]), d.reqTypes)
+			walk(str(obj(j)["payload"]), d.resTypes)
 		}
 	}
 }

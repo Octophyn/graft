@@ -19,6 +19,7 @@ field Accepted.StatusURL string
 field Access.Auth *AuthSpec
 field Access.Endpoint string
 field Access.Public bool
+field Access.RateLimit *RateLimitSpec
 field Access.Tenant TenantMode
 field AppDoc.Description string `json:"description,omitempty"`
 field AppDoc.Name string `json:"name"`
@@ -32,6 +33,7 @@ field AuthSpec.ScopesAny []string `json:"scopes_any,omitempty"`
 field AuthSpec.Sources []string `json:"sources,omitempty"`
 field BehaviourDoc.BodyLimit int64 `json:"body_limit,omitempty"`
 field BehaviourDoc.Idempotent bool `json:"idempotent,omitempty"`
+field BehaviourDoc.RateLimit string `json:"rate_limit,omitempty"`
 field BehaviourDoc.Timeout string `json:"timeout,omitempty"`
 field Body.Value T
 field BodyDoc.ContentType string `json:"content_type"`
@@ -48,9 +50,11 @@ field Config.Compression bool `default:"false"`
 field Config.ContextPath string
 field Config.Disabled bool `default:"false"`
 field Config.DocsSite DocsConfig `config:"docs"`
+field Config.HSTS HSTSConfig `config:"hsts"`
 field Config.Host string `default:""`
 field Config.IdleTimeout time.Duration `default:"120s" validate:"min=1ms"`
 field Config.MaxBodyBytes int64 `default:"1048576" validate:"min=1"`
+field Config.MaxConnections int `config:"max_connections" default:"10000" validate:"min=0"`
 field Config.MaxHeaderBytes int `default:"1048576" validate:"min=1024"`
 field Config.Port int `default:"8080" validate:"min=0,max=65535"`
 field Config.ReadHeaderTimeout time.Duration `default:"5s" validate:"min=1ms"`
@@ -105,8 +109,10 @@ field DocsSecure.Enabled bool `default:"false"`
 field DocsSecure.SessionSecret string `config:"session_secret" secret:"true"`
 field DocsSecure.SessionTTL time.Duration `config:"session_ttl" default:"8h" validate:"min=1m"`
 field Endpoint.Auth *AuthSpec
+field Endpoint.AutoETag bool
 field Endpoint.Deprecated *Deprecation
 field Endpoint.Description string
+field Endpoint.ETag func(Res) string
 field Endpoint.Fails []*errs.Error
 field Endpoint.Hidden bool
 field Endpoint.Idempotent bool
@@ -114,6 +120,8 @@ field Endpoint.MaxBodyBytes int64
 field Endpoint.Middleware []Middleware
 field Endpoint.Name string
 field Endpoint.Public bool
+field Endpoint.RateLimit *RateLimitSpec
+field Endpoint.RequireIfMatch bool
 field Endpoint.Responses []Response
 field Endpoint.Run func(ctx context.Context, in Req) (Res, error)
 field Endpoint.Since string
@@ -173,6 +181,10 @@ field File.ModTime time.Time
 field File.Name string
 field File.Path string
 field Form.Value T
+field HSTSConfig.Enabled bool `default:"false"`
+field HSTSConfig.IncludeSubdomains bool `config:"include_subdomains" default:"false"`
+field HSTSConfig.MaxAge time.Duration `config:"max_age" default:"8760h" validate:"min=0"`
+field HSTSConfig.Preload bool `default:"false"`
 field Header.Set bool
 field Header.Value T
 field NoContent.Msg string
@@ -188,6 +200,9 @@ field PageSpec.MaxSize int
 field Path.Value T
 field Query.Set bool
 field Query.Value T
+field RateLimitSpec.Burst int
+field RateLimitSpec.ByIP bool
+field RateLimitSpec.Rate float64
 field Raw.Body []byte
 field Raw.ContentType string
 field Raw.Status int
@@ -280,6 +295,7 @@ func AnyRoles(r ...string) *AuthSpec
 func AnyScopes(s ...string) *AuthSpec
 func Auth(a *AuthSpec) EndpointOption
 func Authenticated() *AuthSpec
+func AutoETag() EndpointOption
 func BodyLimit(max int64) Middleware
 func BuildOpenAPI(d *Descriptor, cfg Config) map[string]any
 func Cached[T any](res T, maxAge time.Duration, etag string) Decorated[T]
@@ -292,6 +308,7 @@ func DefaultConfig() Config
 func Delete[Req, Res any](r *Router, path string, e Endpoint[Req, Res])
 func Deprecated(d Deprecation) EndpointOption
 func Description(s string) EndpointOption
+func ETagFrom[Res any](f func(Res) string) EndpointOption
 func EnvelopeErrors(h http.Handler) http.Handler
 func Fails(e ...*errs.Error) EndpointOption
 func Field[T any](p *T) *Rules[T]
@@ -307,6 +324,7 @@ func Handle[Req, Res any](run func(ctx context.Context, in Req) (Res, error), op
 func HeaderParam[T any](p *Header[T]) *Rules[T]
 func Hidden() EndpointOption
 func Idempotent() EndpointOption
+func IfMatch(ctx context.Context, current string) (match, present bool)
 func IsWSMessageProblem(err error) bool
 func Module() graft.Module
 func MovedPermanently(url string) Redirect
@@ -319,13 +337,18 @@ func NewOffsetPage[T any](items []T, q OffsetQuery, total int64) OffsetPage[T]
 func NewRouter() *Router
 func Patch[Req, Res any](r *Router, path string, e Endpoint[Req, Res])
 func PathParam[T any](p *Path[T]) *Rules[T]
+func PerHour(n int) *RateLimitSpec
+func PerMinute(n int) *RateLimitSpec
+func PerSecond(n int) *RateLimitSpec
 func PermanentRedirect(url string) Redirect
 func Post[Req, Res any](r *Router, path string, e Endpoint[Req, Res])
 func Public() EndpointOption
 func Put[Req, Res any](r *Router, path string, e Endpoint[Req, Res])
 func QueryParam[T any](p *Query[T]) *Rules[T]
+func RateLimit(s *RateLimitSpec) EndpointOption
 func Recover(log *slog.Logger) Middleware
 func RequestID() Middleware
+func RequireIfMatch() EndpointOption
 func Resp[T any](status int, description string) Response
 func Responses(r ...Response) EndpointOption
 func Roles(r ...string) *AuthSpec
@@ -336,7 +359,13 @@ func SecureHeaders() Middleware
 func SeeOther(url string) Redirect
 func Since(version string) EndpointOption
 func SortKeys(s string, allowed ...string) ([]SortKey, error)
+func Static(r *Router, prefix string, fsys fs.FS, opts ...StaticOption)
+func StaticAuth(a *AuthSpec) StaticOption
+func StaticCache(maxAge time.Duration, immutable bool) StaticOption
 func StaticDocsHTML(descriptor []byte) ([]byte, error)
+func StaticDotfiles() StaticOption
+func StaticIndex(name string) StaticOption
+func StaticSPA(fallback string) StaticOption
 func Status(code int) EndpointOption
 func StrictJSON() EndpointOption
 func Summary(s string) EndpointOption
@@ -380,6 +409,9 @@ method (*Part) Header() textproto.MIMEHeader
 method (*Part) IsFile() bool
 method (*Part) Read(b []byte) (int, error)
 method (*Part) Value(max int64) (string, error)
+method (*RateLimitSpec) CountByIP() *RateLimitSpec
+method (*RateLimitSpec) String() string
+method (*RateLimitSpec) WithBurst(b int) *RateLimitSpec
 method (*Router) Authenticates() bool
 method (*Router) Closing() <-chan struct{}
 method (*Router) Describe(app AppDoc, cfg Config) *Descriptor
@@ -509,6 +541,7 @@ type File struct
 type Form[T any] struct
 type GroupOption func(*Router)
 type Guard interface
+type HSTSConfig struct
 type HTML string
 type Header[T any] struct
 type Middleware func(http.Handler) http.Handler
@@ -520,6 +553,7 @@ type PageSpec struct
 type Part struct
 type Path[T any] struct
 type Query[T any] struct
+type RateLimitSpec struct
 type Raw struct
 type Redirect struct
 type RedirectData struct
@@ -534,6 +568,7 @@ type Rules[T any] struct
 type SSEEndpoint[Req, Event any] struct
 type Server struct
 type SortKey struct
+type StaticOption func(*staticOpts)
 type Stream struct
 type StreamDoc struct
 type TagDoc struct
@@ -551,6 +586,9 @@ type XML[T any] struct
 var DefaultPageSpec
 var ErrInvalidCursor
 var ErrInvalidSort
+var ErrPreconditionFailed
+var ErrPreconditionRequired
+var ErrRateLimited
 var ErrTooManyConnections
 var ErrWSBadMessage
 

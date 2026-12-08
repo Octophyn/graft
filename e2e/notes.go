@@ -279,7 +279,7 @@ func NotesModule() graft.Module {
 func dbModule() graft.Module {
 	// E2E_DATABASE_DRIVER=pgx selects Postgres.
 	if d := os.Getenv("E2E_DATABASE_DRIVER"); d == "pgx" || d == "postgres" {
-		return db.Module(db.WithMigrations(migrationFilesPG, "migrationspg"), reportingDatasource())
+		return db.Module(db.WithMigrations(migrationFilesPG, "migrationspg"), db.WithQueries(queryFiles, "queries"), reportingDatasource())
 	}
-	return db.Module(db.WithMigrations(migrationFiles, "migrations"), reportingDatasource())
+	return db.Module(db.WithMigrations(migrationFiles, "migrations"), db.WithQueries(queryFiles, "queries"), reportingDatasource())
 }

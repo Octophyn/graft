@@ -62,12 +62,17 @@ ORDER=(
   cache
   cache/redis
   db
+  events
   resilience
   httpclient
   jobs
   messaging
+  messaging/avro
   messaging/kafka
   messaging/nats
+  messaging/protobuf
+  messaging/rabbitmq
+  messaging/sqs
   otel
   outbox
   resilience/shed

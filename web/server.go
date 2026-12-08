@@ -52,9 +52,16 @@ func (s *Server) Start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if s.cfg.MaxConnections > 0 {
+		ln = newLimitListener(ln, s.cfg.MaxConnections)
+	}
 	s.ln = ln
+	handler := s.router.Handler()
+	if s.cfg.HSTS.Enabled {
+		handler = hsts(s.cfg.HSTS, handler)
+	}
 	s.srv = &http.Server{
-		Handler:           s.router.Handler(),
+		Handler:           handler,
 		ReadHeaderTimeout: s.cfg.ReadHeaderTimeout,
 		ReadTimeout:       s.cfg.ReadTimeout,
 		WriteTimeout:      s.cfg.WriteTimeout,

@@ -56,6 +56,9 @@ type Options struct {
 	MaxPingsOut  int
 	// Connect adds nats.go connection options (credentials, TLS, name...).
 	Connect []natsgo.Option
+
+	// stopRotation unregisters the credential rotation hook (OptionsFromSection).
+	stopRotation func()
 }
 
 // Broker implements messaging.Broker over JetStream.
@@ -119,6 +122,9 @@ func (b *Broker) HealthCheck(ctx context.Context) error {
 
 // Close drains and closes the connection.
 func (b *Broker) Close(context.Context) error {
+	if b.o.stopRotation != nil {
+		b.o.stopRotation()
+	}
 	if b.nc.IsClosed() {
 		return nil
 	}

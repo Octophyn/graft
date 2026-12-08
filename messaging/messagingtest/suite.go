@@ -29,12 +29,18 @@ type Factory func(t *testing.T) messaging.Broker
 // contract.
 type Option func(*config)
 
-type config struct{ deliveryCount bool }
+type config struct{ deliveryCount, retention bool }
 
 // NoDeliveryCount is for brokers that do not count deliveries (Kafka): the
 // suite then does not require Delivery.Attempt to grow across redeliveries to
 // different subscribers.
 func NoDeliveryCount() Option { return func(c *config) { c.deliveryCount = false } }
+
+// NoRetention is for brokers that keep messages only for groups that already
+// exist (RabbitMQ's queues, unlike a log): a group subscribing for the first
+// time receives only messages published after it subscribed, whatever its
+// StartAt. The suite then checks exactly that instead of StartAt.
+func NoRetention() Option { return func(c *config) { c.retention = false } }
 
 var (
 	topicSeq atomic.Int64
@@ -122,7 +128,7 @@ func closeSub(t *testing.T, s messaging.Subscription) {
 
 // Run executes the whole suite.
 func Run(t *testing.T, newBroker Factory, opts ...Option) {
-	cfg := &config{deliveryCount: true}
+	cfg := &config{deliveryCount: true, retention: true}
 	for _, o := range opts {
 		o(cfg)
 	}
@@ -136,7 +142,7 @@ func Run(t *testing.T, newBroker Factory, opts ...Option) {
 		"NackRedelivers":                      nackRedelivers,
 		"AckedMessagesStayAcked":              ackedStayAcked,
 		"MaxInFlightIsRespected":              maxInFlight,
-		"NewGroupStartPosition":               startPosition,
+		"NewGroupStartPosition":               func(t *testing.T, b messaging.Broker) { startPosition(t, b, cfg.retention) },
 		"ClosedSubscriptionReceivesNothing":   closedReceivesNothing,
 		"ConcurrentPublishersLoseNothing":     concurrentPublishers,
 		"PublishValidatesTopic":               publishValidates,
@@ -349,13 +355,21 @@ func maxInFlight(t *testing.T, b messaging.Broker) {
 	}
 }
 
-func startPosition(t *testing.T, b messaging.Broker) {
+func startPosition(t *testing.T, b messaging.Broker, retention bool) {
 	topic := Topic(t)
 	publish(t, b, topic, "", "old-1", "old-2")
 	early, late := &collector{}, &collector{}
 	subscribe(t, b, topic, "from-start", 2, messaging.Earliest, early.handle)
 	subscribe(t, b, topic, "from-now", 2, messaging.Latest, late.handle)
 	publish(t, b, topic, "", "new")
+	if !retention {
+		eventually(t, "both groups to see the new message", func() bool { return early.count() == 1 && late.count() == 1 })
+		time.Sleep(100 * time.Millisecond)
+		if early.count() != 1 || early.bodies()[0] != "new" {
+			t.Fatalf("without retention a new group sees only newer messages, got %v", early.bodies())
+		}
+		return
+	}
 	eventually(t, "earliest group", func() bool { return early.count() == 3 })
 	eventually(t, "latest group", func() bool { return late.count() == 1 })
 	if got := late.bodies(); got[0] != "new" {

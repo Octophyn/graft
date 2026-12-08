@@ -386,3 +386,39 @@ func TestAPackageMarkedExperimentalIsLeftOut(t *testing.T) {
 		t.Fatalf("an experimental package is not held to the documentation rule yet: %v", missing)
 	}
 }
+
+// A field marked Experimental on its own is left out of the snapshot (and
+// listed in the unpromised table), while the rest of its type stays promised.
+func TestAFieldMarkedExperimentalIsOutsideThePromise(t *testing.T) {
+	src := `package lib
+
+// Endpoint is promised.
+type Endpoint struct {
+	// Name is promised.
+	Name string
+	// Cache is new.
+	//
+	// Experimental: may change.
+	Cache *int
+}
+`
+	dir := writeLib(t, src)
+	snap, err := apiSnapshot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(snap, "field Endpoint.Name string") || strings.Contains(snap, "Endpoint.Cache") {
+		t.Fatalf("%s", snap)
+	}
+	us, err := scanUnpromised(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, u := range us {
+		found = found || (u.Name == "Endpoint.Cache" && u.Kind == kindExperimental)
+	}
+	if !found {
+		t.Fatalf("the field is listed as unpromised: %+v", us)
+	}
+}

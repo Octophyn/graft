@@ -103,8 +103,11 @@ func BuildOpenAPI(d *Descriptor, cfg Config) map[string]any {
 			op["parameters"] = ps
 		}
 		if e.Body != nil {
-			op["requestBody"] = map[string]any{"required": true, "content": map[string]any{
-				orDefault(e.Body.ContentType, "application/json"): map[string]any{"schema": bodySchema(e.Body, d)}}}
+			content := map[string]any{orDefault(e.Body.ContentType, "application/json"): map[string]any{"schema": bodySchema(e.Body, d)}}
+			for _, f := range e.Body.Formats {
+				content[f] = map[string]any{"schema": bodySchema(e.Body, d)}
+			}
+			op["requestBody"] = map[string]any{"required": true, "content": content}
 		}
 		if e.Auth != nil && !e.Public {
 			op["security"] = []map[string][]string{{"bearerAuth": scopesOf(e.Auth)}}
@@ -228,10 +231,15 @@ func responsesFor(e EndpointDoc, d *Descriptor) map[string]any {
 			if r.Type != "" {
 				data = typeSchema(r.Type, d)
 			}
-			resp["content"] = map[string]any{jsonMediaType: map[string]any{"schema": map[string]any{"allOf": []any{
+			env := map[string]any{"schema": map[string]any{"allOf": []any{
 				map[string]any{"$ref": "#/components/schemas/Envelope"},
 				map[string]any{"type": "object", "properties": map[string]any{"data": data}},
-			}}}}
+			}}}
+			content := map[string]any{jsonMediaType: env}
+			for _, f := range r.Formats {
+				content[f] = env
+			}
+			resp["content"] = content
 		case r.Type != "":
 			resp["content"] = map[string]any{r.ContentType: map[string]any{"schema": typeSchema(r.Type, d)}}
 		default:

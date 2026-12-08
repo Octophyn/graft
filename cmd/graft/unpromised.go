@@ -214,6 +214,16 @@ func packageUnpromised(p modPkg) ([]unpromised, error) {
 							}
 							if s.Name.IsExported() {
 								add(s.Name.Name, s.Doc, group)
+								// Fields marked on their own, of a type that is promised.
+								if st, ok := s.Type.(*ast.StructType); ok && !skip[s.Name.Name] {
+									for _, fl := range st.Fields.List {
+										for _, n := range fl.Names {
+											if n.IsExported() {
+												add(s.Name.Name+"."+n.Name, fl.Doc)
+											}
+										}
+									}
+								}
 							}
 						case *ast.ValueSpec:
 							for _, n := range s.Names {

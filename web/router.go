@@ -35,10 +35,15 @@ type Route struct {
 	Version    string // set for routes registered through Router.Version
 	Timeout    time.Duration
 	Idempotent bool
-	Public     bool // explicitly open (see Endpoint.Public)
-	Tenant     TenantMode
-	Generated  bool // bound and validated by generated code rather than reflection
-	Internal   bool // framework routes (docs); omitted from the descriptor
+	RateLimit  *RateLimitSpec // see Endpoint.RateLimit
+	// Cache is the endpoint's response cache, nil if none (see Endpoint.Cache).
+	//
+	// Experimental: response caching may change in a minor release.
+	Cache     *CacheSpec
+	Public    bool // explicitly open (see Endpoint.Public)
+	Tenant    TenantMode
+	Generated bool // bound and validated by generated code rather than reflection
+	Internal  bool // framework routes (docs); omitted from the descriptor
 
 	plan *inputPlan     // compiled request model, for the descriptor
 	docs []ResponseInfo // from the Res type's Describer, if it has one
@@ -112,6 +117,13 @@ type routerCore struct {
 
 	enforceSunset atomic.Bool      // see Router.EnforceSunset
 	now           func() time.Time // clock for sunset checks; nil = time.Now
+
+	// Response cache (see Endpoint.Cache): the store, the generation of each
+	// endpoint's entries, and endpoint names to their pattern.
+	respMu    sync.Mutex
+	respStore ResponseStore
+	respGens  map[string]genEntry
+	respNames map[string]string
 
 	ext   atomic.Pointer[extensions] // encoders and filters; nil until one is registered
 	extMu sync.Mutex
@@ -254,7 +266,7 @@ func defaultRouter(cfg Config, log *slog.Logger) *Router {
 	r.core.requestTimeout = cfg.RequestTimeout
 	r.core.readTimeout, r.core.writeTimeout = cfg.ReadTimeout, cfg.WriteTimeout
 	r.core.contextPath = normalizeContextPath(cfg.ContextPath)
-	r.Use(RequestID(), Tracing())
+	r.Use(requestIDAndTracing()) // RequestID then Tracing, sharing one request copy
 	if cfg.AccessLog {
 		r.Use(AccessLog(log))
 	}

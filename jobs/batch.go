@@ -165,7 +165,7 @@ func (b *Batch) fail1(err error) {
 // supported in a batch (use BatchKey). A payload that cannot be encoded is
 // reported by the batch's Enqueue. It returns b for chaining.
 func (j Job[T]) AddTo(b *Batch, payload T, opts ...EnqueueOption) *Batch {
-	o := enqueueOpts{queue: j.def.queue, maxAttempts: j.def.maxAttempts}
+	o := enqueueOpts{queue: j.def.queue, maxAttempts: j.def.maxAttempts, priority: j.def.priority}
 	for _, opt := range opts {
 		opt(&o)
 	}
@@ -322,10 +322,10 @@ func (b *Batch) Enqueue(ctx context.Context, q *Queue, opts ...BatchOption) (str
 				if i < window {
 					status = StatePending
 				}
-				rows = append(rows, "("+q.phs(len(args)+1, 15)+")")
-				args = append(args, newID(), it.o.queue, it.name, string(it.payload), status, 0, it.o.maxAttempts, runAt, reqID, tenant, meta, id, i, now, now)
+				rows = append(rows, "("+q.phs(len(args)+1, 16)+")")
+				args = append(args, newID(), it.o.queue, it.name, string(it.payload), status, 0, it.o.maxAttempts, runAt, reqID, tenant, meta, id, i, it.o.priority, now, now)
 			}
-			if _, err := q.d.Exec(ctx, "INSERT INTO graft_jobs (id, queue, name, payload, status, attempts, max_attempts, run_at, request_id, tenant, meta, batch_id, batch_pos, created_at, updated_at) VALUES "+strings.Join(rows, ", "), args...); err != nil {
+			if _, err := q.d.Exec(ctx, "INSERT INTO graft_jobs (id, queue, name, payload, status, attempts, max_attempts, run_at, request_id, tenant, meta, batch_id, batch_pos, priority, created_at, updated_at) VALUES "+strings.Join(rows, ", "), args...); err != nil {
 				return err
 			}
 		}

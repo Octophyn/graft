@@ -398,6 +398,9 @@ func genAPI(fset *token.FileSet, d *ast.GenDecl, skip map[string]bool, add func(
 						}
 						continue
 					}
+					if excluded(f.Doc) { // a field marked on its own is outside the promise (see unpromised.txt)
+						continue
+					}
 					for _, n := range f.Names {
 						if n.IsExported() {
 							add("field " + ts.Name.Name + "." + n.Name + " " + expr(fset, f.Type) + tag)

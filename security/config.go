@@ -31,6 +31,10 @@ type Config struct {
 	Session   SessionConfig
 	// RememberMe configures long-lived remember-me cookies (WithRememberMe).
 	RememberMe RememberConfig `config:"remember_me"`
+	// Lockout is brute-force protection for logins (see Lockout).
+	//
+	// Experimental: brute-force lockout may change in a minor release.
+	Lockout LockoutConfig
 }
 
 // JWTConfig configures bearer-token verification.

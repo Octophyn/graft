@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/Octophyn/graft"
 	"github.com/Octophyn/graft/errs"
@@ -51,9 +53,23 @@ func Unavailable(cause error) error {
 // source is a named authenticator with the resolver that says what its callers
 // hold. A nil grants keeps the roles and scopes the authenticator produced.
 type source struct {
-	name   string
-	auth   Authenticator
-	grants GrantResolver
+	name      string
+	auth      Authenticator
+	grants    GrantResolver
+	guessable bool // its credentials can be guessed: failures count toward the lockout
+}
+
+// guessable reports whether a source's credentials could be found by trying
+// (API keys, passwords, the application's own authenticators). Signed or
+// random tokens (JWT, opaque tokens, sessions, remember-me), certificates and
+// gateway headers are not: their failures are expiry or misconfiguration far
+// more often than guessing, and must not lock out a shared IP.
+func guessable(s source) bool {
+	switch s.auth.(type) {
+	case *jwtAuthenticator, *introspector, *clientCert, *preAuth:
+		return false
+	}
+	return s.name != "session" && s.name != "remember"
 }
 
 // guard implements web.Guard.
@@ -65,6 +81,15 @@ type guard struct {
 	defaultAccess  string
 	policy         Policy
 	log            *slog.Logger
+
+	// Per-endpoint rate limits (web.Endpoint.RateLimit), and how the client
+	// IP is found (security.rate_limit.trust_proxy_header and proxy_hops).
+	limiters   sync.Map // *web.RateLimitSpec -> *Limiter
+	trustProxy bool
+	proxyHops  int
+
+	auditor *auditor
+	lockout *Lockout
 }
 
 func (g *guard) sourceNames() []string {
@@ -89,6 +114,25 @@ func (g *guard) sourceNames() []string {
 // "anonymous".
 func (g *guard) Authorize(r *http.Request, a web.Access) (*http.Request, error) {
 	id, src, authed, err := g.authenticate(r)
+	if src != nil && src.guessable && g.lockout != nil && g.lockout.cfg.Enabled {
+		account := basicUser(r, src)
+		if err != nil && !errors.As(err, new(unavailableErr)) && !errors.As(err, new(*csrfError)) {
+			g.audit(r, a, AuditAuthenticationFailed, err)
+			g.lockout.fail(r, account)
+			if lerr := g.lockout.lockedNow(r, account); lerr != nil {
+				return r, lerr
+			}
+			return r, challenge(errInvalidCreds)
+		}
+		if authed {
+			// Right credentials from a locked-out caller are refused too, or a
+			// lockout would only slow a guesser down.
+			if lerr := g.lockout.lockedNow(r, account); lerr != nil {
+				g.audit(r, a, AuditLockedOutRequestRefused, nil)
+				return r, lerr
+			}
+		}
+	}
 	if err != nil {
 		var csrf *csrfError
 		if errors.As(err, &csrf) {
@@ -124,6 +168,12 @@ func (g *guard) Authorize(r *http.Request, a web.Access) (*http.Request, error) 
 		}
 		r = r.WithContext(graft.WithIdentity(r.Context(), id))
 	}
+	if a.RateLimit != nil {
+		if ok, wait := g.allow(r, a.RateLimit, id, authed); !ok {
+			g.audit(r, a, "rate_limited", nil)
+			return r, web.RateLimitedError(wait)
+		}
+	}
 	if !protected {
 		return r, nil
 	}
@@ -146,6 +196,21 @@ func (g *guard) Authorize(r *http.Request, a web.Access) (*http.Request, error) 
 	g.log.LogAttrs(r.Context(), slog.LevelDebug, "access granted",
 		slog.String("endpoint", a.Endpoint), slog.String("subject", id.Subject), slog.String("source", id.Source))
 	return r, nil
+}
+
+// allow spends a token of an endpoint's rate limit for the caller: the
+// authenticated identity when there is one (unless the limit counts by IP),
+// otherwise the client IP.
+func (g *guard) allow(r *http.Request, spec *web.RateLimitSpec, id graft.Identity, authed bool) (bool, time.Duration) {
+	l, ok := g.limiters.Load(spec)
+	if !ok {
+		l, _ = g.limiters.LoadOrStore(spec, NewLimiter(spec.Rate, spec.Burst))
+	}
+	key := "ip:" + rateKey(clientIP(r, g.trustProxy, max(g.proxyHops, 1)))
+	if authed && !spec.ByIP {
+		key = "id:" + id.Source + "\x00" + id.Subject
+	}
+	return l.(*Limiter).Allow(key)
 }
 
 // missing returns what the identity lacks of the declared requirement, or "".
@@ -179,7 +244,7 @@ func (g *guard) authenticate(r *http.Request) (graft.Identity, *source, bool, er
 		s := &g.sources[i]
 		id, ok, err := s.auth.Authenticate(r)
 		if err != nil {
-			return graft.Identity{}, nil, false, err
+			return graft.Identity{}, s, false, err // the source whose credentials failed
 		}
 		if ok {
 			id.Source = s.name
@@ -213,17 +278,24 @@ func (g *guard) resolve(ctx context.Context, s *source, id graft.Identity) (graf
 }
 
 func (g *guard) audit(r *http.Request, a web.Access, event string, cause error) {
-	attrs := []slog.Attr{
-		slog.String("event", event), slog.String("endpoint", a.Endpoint),
-		slog.String("remote", clientIP(r, false, 1)), slog.String("method", r.Method), slog.String("path", r.URL.Path),
-	}
-	if id, ok := graft.IdentityFrom(r.Context()); ok {
-		attrs = append(attrs, slog.String("subject", id.Subject))
-	}
+	e := AuditEvent{Type: event, Endpoint: a.Endpoint}
 	if cause != nil {
-		attrs = append(attrs, slog.String("reason", cause.Error())) // logged, never sent to the client
+		e.Reason = cause.Error() // logged and audited, never sent to the client
 	}
-	g.log.LogAttrs(context.WithoutCancel(r.Context()), slog.LevelWarn, "security", attrs...)
+	if g.auditor == nil { // a guard built without New (tests)
+		g.auditor = &auditor{log: g.log, trustProxy: g.trustProxy, proxyHops: g.proxyHops}
+	}
+	g.auditor.record(r.Context(), r, e)
+}
+
+// basicUser is the account a failed Basic login was for, so it is counted per
+// account as well as per IP.
+func basicUser(r *http.Request, s *source) string {
+	if _, ok := s.auth.(*basicAuthenticator); !ok {
+		return ""
+	}
+	u, _, _ := r.BasicAuth()
+	return u
 }
 
 // challenge adds the WWW-Authenticate header a 401 must carry.

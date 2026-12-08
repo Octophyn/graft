@@ -71,6 +71,14 @@ func (c *Consumers) RunTool(ctx context.Context, name string, args []string, out
 	if op == "replay" && !yes {
 		return true, fmt.Errorf("messaging dlq replay republishes messages: add --yes to confirm")
 	}
+	if br, ok := c.broker.(Browser); ok && op == "list" {
+		msgs, err := br.Browse(ctx, topic+".dlq", limit)
+		if err != nil {
+			return true, fmt.Errorf("browsing %s.dlq: %w", topic, err)
+		}
+		printDeadLetters(out, topic, msgs)
+		return true, nil
+	}
 	group := "graft-dlq-replay"
 	if op == "list" {
 		group = fmt.Sprintf("graft-dlq-peek-%d", time.Now().UnixNano())
@@ -153,20 +161,24 @@ func (c *Consumers) RunTool(ctx context.Context, name string, args []string, out
 
 	mu.Lock()
 	defer mu.Unlock()
+	printDeadLetters(out, topic, seen)
+	if op == "replay" {
+		fmt.Fprintf(out, "\n%d message(s) republished\n", replayed)
+	}
+	return true, lastErr
+}
+
+func printDeadLetters(out io.Writer, topic string, msgs []Message) {
 	tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 	defer tw.Flush()
 	fmt.Fprintln(tw, "ID\tKEY\tFROM\tGROUP\tATTEMPTS\tERROR")
-	for _, m := range seen {
+	for _, m := range msgs {
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", m.Headers[HeaderID], m.Key, m.Headers[HeaderSourceTopic], m.Headers[HeaderGroup],
 			m.Headers[HeaderAttempts], oneLine(m.Headers[HeaderError]))
 	}
-	if len(seen) == 0 {
+	if len(msgs) == 0 {
 		fmt.Fprintf(tw, "(no dead letters on %s.dlq)\n", topic)
 	}
-	if op == "replay" {
-		fmt.Fprintf(tw, "\n%d message(s) republished\n", replayed)
-	}
-	return true, lastErr
 }
 
 func oneLine(s string) string {

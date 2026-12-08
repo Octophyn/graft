@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -125,11 +126,14 @@ type Report struct {
 	Conditions []ConditionReport `json:"conditions,omitempty"`
 	// ConfigDir is the directory the configuration files are read from.
 	ConfigDir string `json:"config_dir,omitempty"`
+	// GoVersion is the Go the application was built with (runtime.Version).
+	GoVersion string `json:"go_version,omitempty"`
 }
 
 // Inspect returns the static report for a built (not started) application.
 func (a *App) Inspect() Report {
-	r := Report{App: a.info, Graph: a.container.Graph(), Config: a.cfg.Explain(), Conditions: a.conditions, ConfigDir: a.configDir}
+	r := Report{App: a.info, Graph: a.container.Graph(), Config: a.cfg.Explain(), Conditions: a.conditions, ConfigDir: a.configDir,
+		GoVersion: runtime.Version()}
 	if r.ConfigDir == "" {
 		r.ConfigDir = "."
 	}

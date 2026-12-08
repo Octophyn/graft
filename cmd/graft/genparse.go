@@ -22,12 +22,14 @@ type genPkg struct {
 	types                 map[string]*genType
 	warnings              []string
 
-	usesWeb   bool
-	webNames  map[string]bool // local names of the web package, across files
-	files     []*ast.File     // sorted by file name
-	graftName []string        // per file: local name of the core graft package, "" if not imported
-	funcs     map[string]*wireFn
-	sites     []*site
+	usesWeb    bool
+	webNames   map[string]bool // local names of the web package, across files
+	files      []*ast.File     // sorted by file name
+	graftName  []string        // per file: local name of the core graft package, "" if not imported
+	dbName     []string        // per file: local name of the db package, "" if not imported
+	queryTypes []string        // struct types used by named queries (db.One, db.Many, db.Exec, db.CopyFrom)
+	funcs      map[string]*wireFn
+	sites      []*site
 }
 
 type genType struct {
@@ -97,7 +99,7 @@ func parsePackage(dir, importPath string) (*genPkg, error) {
 	sort.Strings(names)
 	for _, fn := range names {
 		f := pkg.Files[fn]
-		webName, graftName := "", ""
+		webName, graftName, dbName := "", "", ""
 		for _, imp := range f.Imports {
 			switch p, _ := strconv.Unquote(imp.Path.Value); p {
 			case webImportPath:
@@ -116,10 +118,16 @@ func parsePackage(dir, importPath string) (*genPkg, error) {
 				if imp.Name != nil {
 					graftName = imp.Name.Name
 				}
+			case dbImportPath:
+				dbName = "db"
+				if imp.Name != nil {
+					dbName = imp.Name.Name
+				}
 			}
 		}
 		gp.files = append(gp.files, f)
 		gp.graftName = append(gp.graftName, graftName)
+		gp.dbName = append(gp.dbName, dbName)
 		for _, d := range f.Decls {
 			gd, ok := d.(*ast.GenDecl)
 			if !ok || gd.Tok != token.TYPE {
@@ -146,6 +154,7 @@ func parsePackage(dir, importPath string) (*genPkg, error) {
 	_ = usesGraft
 	gp.usesWeb = usesWeb
 	gp.scanWiring()
+	gp.scanQueryTypes()
 	// Second pass: Fields() methods.
 	for _, fn := range names {
 		f := pkg.Files[fn]

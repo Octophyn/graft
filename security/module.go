@@ -31,6 +31,8 @@ type moduleOpts struct {
 	flows          []Flow
 	rememberLoad   func(context.Context, string) (graft.Identity, error)
 	rememberStore  RememberStore
+	auditSinks     []AuditSink
+	lockoutStore   LockoutStore
 }
 
 // WithAuthenticators adds authenticators (APIKeys, Basic, your own), tried
@@ -127,6 +129,8 @@ type Security struct {
 
 	sessions *Sessions
 	remember *RememberMe
+	auditor  *auditor
+	lockout  *Lockout
 	hmac     *hmacKeys // jwt.secret, when HMAC tokens are configured
 }
 
@@ -197,7 +201,15 @@ func New(cfg Config, log *slog.Logger, router *web.Router, opts ...ModuleOption)
 		log.Warn("security: no authenticators configured (set security.jwt.secret, jwks_url or oidc.issuer, or pass WithAuthenticators); protected endpoints will reject every request")
 	}
 	s.guard = &guard{sources: chain, defaultSources: o.defaultSources, strict: o.catalog != nil, cache: newGrantCache(o.grantsTTL),
-		defaultAccess: cfg.DefaultAccess, policy: o.policy, log: log.With("component", "security")}
+		defaultAccess: cfg.DefaultAccess, policy: o.policy, log: log.With("component", "security"),
+		trustProxy: cfg.RateLimit.TrustProxyHeader, proxyHops: cfg.RateLimit.ProxyHops}
+	s.auditor = &auditor{log: log.With("component", "security"), sinks: o.auditSinks,
+		trustProxy: cfg.RateLimit.TrustProxyHeader, proxyHops: cfg.RateLimit.ProxyHops}
+	s.lockout = newLockout(cfg.Lockout, o.lockoutStore, s.auditor)
+	s.guard.auditor, s.guard.lockout = s.auditor, s.lockout
+	for i := range s.guard.sources {
+		s.guard.sources[i].guessable = guessable(s.guard.sources[i])
+	}
 	router.SetGuard(s.guard)
 
 	cors, err := CORS(cfg.CORS)

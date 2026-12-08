@@ -1,10 +1,21 @@
 # What `make ci` runs locally: gofmt, go vet, race tests in every module,
 # generated-code freshness, the API and upgrade checks, and the docs lint.
+#
+# When it runs (each change is checked once before it reaches master):
+#   - pull requests into dev: the newest Go only;
+#   - pull requests into master: the newest and the oldest supported Go;
+#   - pushes to master (the merge itself): both, as the record of master;
+#   - a change of Markdown files only (outside the templates) runs nothing.
+# Pushes to dev are not built again: the pull request that made them was.
+#
+# Both matrix jobs always report, under the same names ("ci (go 1.27.4)",
+# "ci (go stable)"): a job with nothing to do skips its steps and passes in
+# seconds, so a required status check is never left waiting.
 name: ci
 
 on:
   push:
-    branches: [master, dev]
+    branches: [master]
   pull_request:
     branches: [master, dev]
   workflow_dispatch:
@@ -22,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        go: ["1.27.0", "stable"]
+        go: ["1.27.4", "stable"]
     name: ci (go ${{ matrix.go }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -32,8 +43,44 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # the base of the change, to see what it touches
+      - name: decide whether this run is needed
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+          GO: ${{ matrix.go }}
+        run: |
+          run=true
+          reason=""
+          if [ "$EVENT" = "pull_request" ] && [ "$BASE_REF" != "master" ] && [ "$GO" != "stable" ]; then
+            run=false
+            reason="the oldest Go is checked on pull requests into master"
+          fi
+          if [ "$run" = true ]; then
+            case "$EVENT" in
+              pull_request) range="origin/$BASE_REF...HEAD" ;;
+              push) range="$BEFORE..HEAD" ;;
+              *) range="" ;;
+            esac
+            if [ -n "$range" ] && ! echo "$BEFORE" | grep -qE '^0+$' && files=$(git diff --name-only "$range" 2>/dev/null); then
+              # grep exits 1 when nothing matches: never let that end the step (bash -e).
+              code=$( { printf '%s\n' "$files" | grep -v -E '\.md$' || true; printf '%s\n' "$files" | grep -E '^cmd/graft/templates/' || true; } )
+              if [ -n "$files" ] && [ -z "$(printf '%s' "$code" | tr -d '[:space:]')" ]; then
+                run=false
+                reason="only Markdown changed"
+              fi
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          if [ "$run" = false ]; then
+            echo "::notice::make ci skipped: $reason"
+          fi
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.scope.outputs.run == 'true'
         with:
           go-version: ${{ matrix.go }}
           cache-dependency-path: "**/go.sum"
-      - run: make ci
+      - if: steps.scope.outputs.run == 'true'
+        run: make ci

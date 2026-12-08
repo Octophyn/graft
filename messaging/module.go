@@ -67,8 +67,10 @@ func Module(opts ...ModuleOption) graft.Module {
 	if def, ok := o.named[DefaultBroker]; ok && o.broker == nil {
 		o.broker = def
 	}
+	cat := &catalog{}
 	return graft.NewModule("messaging",
 		graft.ProvideConfig[Config]("messaging"),
+		graft.Supply(cat),
 		graft.Supply(Drivers{list: o.drivers, named: o.named}),
 		graft.Provide(
 			NewMetrics,
@@ -102,7 +104,9 @@ func Module(opts ...ModuleOption) graft.Module {
 				if mem, ok := b.(*Memory); ok {
 					m.lag = func() map[[2]string]int { return mem.AllLag() }
 				}
-				return NewConsumers(b, cfg, log, m)
+				c := NewConsumers(b, cfg, log, m)
+				cat.setConsumers(c)
+				return c
 			},
 		),
 	)

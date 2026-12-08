@@ -322,7 +322,7 @@ func (l *Login) exchange(ctx context.Context, p *Provider, code string, st flowS
 	if !p.DisablePKCE {
 		form["code_verifier"] = []string{st.Verifier}
 	}
-	tok, err := requestToken(ctx, l.cfg.Client, ep.token, p.ClientID, p.ClientSecret, p.AuthStyle, form)
+	tok, err := requestToken(ctx, l.cfg.Client, ep.token, p.ClientID, p.secret(), p.AuthStyle, form)
 	if err != nil {
 		return security.Principal{}, err
 	}

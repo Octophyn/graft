@@ -187,3 +187,49 @@ func TestStaleAdapterIsIgnored(t *testing.T) {
 		t.Fatal("closures never match a registered adapter")
 	}
 }
+
+type other struct{}
+
+func (*other) Hi() string { return "other" }
+
+// OverrideValue replaces a provider with a ready value, keeps serving the
+// interfaces the replaced provider served, and refuses nil and a value that
+// does not implement the interface it is bound to.
+func TestOverrideValue(t *testing.T) {
+	c := New()
+	must(t, c.Provide(func() *impl { return &impl{} }, As[iface]()))
+	must(t, c.OverrideValue(&impl{}))
+	must(t, c.Build())
+	if v, err := Get[iface](c); err != nil || v.Hi() != "hi" {
+		t.Fatalf("the interface still resolves after the override: %v %v", v, err)
+	}
+	if err := c.OverrideValue(nil); err == nil {
+		t.Fatal("nil accepted")
+	}
+	c2 := New()
+	if err := c2.OverrideValue(&db{}, As[iface]()); err == nil || !strings.Contains(err.Error(), "does not implement") {
+		t.Fatalf("a value that does not implement the interface: %v", err)
+	}
+	// A named override replaces the provider of that name only.
+	c3 := New()
+	must(t, c3.Provide(func() *other { return &other{} }, Name("primary")))
+	must(t, c3.OverrideValue(&other{}, Name("primary")))
+	must(t, c3.Build())
+}
+
+// Unlisted values are injectable but not among the instances lifecycle,
+// health and metrics walk.
+func TestUnlistedStaysOutOfInstances(t *testing.T) {
+	c := New()
+	must(t, c.Supply(&db{}, Unlisted()))
+	must(t, c.Provide(func(d *db) *repo { return &repo{d} }))
+	must(t, c.Build())
+	if r, err := Get[*repo](c); err != nil || r.db == nil {
+		t.Fatalf("an unlisted value is still injected: %v", err)
+	}
+	for _, i := range c.Instances() {
+		if _, ok := i.(*db); ok {
+			t.Fatal("an unlisted value is listed")
+		}
+	}
+}

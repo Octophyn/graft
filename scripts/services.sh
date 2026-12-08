@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Real backing services for the integration tests, run with podman.
 #
-#   scripts/services.sh up      # start postgres, mysql, redis (+ cluster, sentinel), kafka, nats (+ a TLS nats), otel collector, keycloak, envoy, toxiproxy, vault, moto
+#   scripts/services.sh up      # start postgres, mysql, redis (+ cluster, sentinel), kafka, nats (+ a TLS nats), rabbitmq, otel collector, keycloak, envoy, toxiproxy, vault, moto
 #   scripts/services.sh down    # stop and remove them
 #   scripts/services.sh env     # print the GRAFT_IT_* variables the tests read
 #   scripts/services.sh status
@@ -34,6 +34,7 @@ MY_PORT=${GRAFT_IT_MYSQL_PORT:-53306}
 REDIS_PORT=${GRAFT_IT_REDIS_PORT:-56379}
 KAFKA_PORT=${GRAFT_IT_KAFKA_PORT:-59092}
 NATS_PORT=${GRAFT_IT_NATS_PORT:-54222}
+RABBIT_PORT=${GRAFT_IT_RABBITMQ_PORT:-55672}
 OTLP_PORT=${GRAFT_IT_OTLP_PORT:-54318}
 KC_PORT=${GRAFT_IT_KEYCLOAK_PORT:-58180}
 REDIS_TLS_PORT=${GRAFT_IT_REDIS_TLS_PORT:-56380}
@@ -65,6 +66,7 @@ IMG_MY=${IMG_MY:-docker.io/library/mysql:8.4}
 IMG_REDIS=${IMG_REDIS:-docker.io/library/redis:7-alpine}
 IMG_KAFKA=${IMG_KAFKA:-docker.io/apache/kafka:3.9.0}
 IMG_NATS=${IMG_NATS:-docker.io/library/nats:2.10-alpine}
+IMG_RABBIT=${IMG_RABBIT:-docker.io/library/rabbitmq:4.1-alpine}
 IMG_OTEL=${IMG_OTEL:-docker.io/otel/opentelemetry-collector:latest}
 IMG_KC=${IMG_KC:-quay.io/keycloak/keycloak:26.0}
 
@@ -214,6 +216,7 @@ up() {
     -e KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1 -e KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0 \
     -e KAFKA_NUM_PARTITIONS=4 "$IMG_KAFKA"
   run graft-it-nats -p 127.0.0.1:$NATS_PORT:4222 "$IMG_NATS" -js
+  run graft-it-rabbitmq -p 127.0.0.1:$RABBIT_PORT:5672 "$IMG_RABBIT"
   local i=0 voters="" routes=""
   for p in $KAFKA_CLUSTER_PORTS; do i=$((i+1)); voters+="${voters:+,}$i@graft-it-kafka-c$i:9093"; done
   i=0
@@ -252,6 +255,7 @@ up() {
   # 127.0.0.1:$KAFKA_PORT, which nothing listens on in there, so it never answers.
   wait_for kafka bash -c "podman logs graft-it-kafka 2>&1 | grep -q 'Kafka Server started' && echo > /dev/tcp/127.0.0.1/$KAFKA_PORT"
   wait_for nats bash -c "echo > /dev/tcp/127.0.0.1/$NATS_PORT"
+  wait_for rabbitmq bash -c "podman exec graft-it-rabbitmq rabbitmq-diagnostics -q check_port_connectivity >/dev/null 2>&1"
   wait_for nats-tls bash -c "echo > /dev/tcp/127.0.0.1/$NATS_TLS_PORT"
   wait_for redis-tls bash -c "echo | openssl s_client -connect 127.0.0.1:$REDIS_TLS_PORT -CAfile $CERTS/ca.pem -cert $CERTS/client.pem -key $CERTS/client-key.pem 2>&1 | grep -q 'Verify return code: 0'"
   wait_for kafka-sasl bash -c "echo | openssl s_client -connect 127.0.0.1:$KAFKA_SASL_PORT -CAfile $CERTS/ca.pem 2>&1 | grep -q 'Verify return code: 0'"
@@ -283,7 +287,7 @@ up() {
 
 down() {
   # shellcheck disable=SC2046
-  podman rm -f graft-it-postgres graft-it-mysql graft-it-redis graft-it-kafka graft-it-nats graft-it-nats-tls graft-it-otel graft-it-keycloak \
+  podman rm -f graft-it-postgres graft-it-mysql graft-it-redis graft-it-kafka graft-it-nats graft-it-nats-tls graft-it-rabbitmq graft-it-otel graft-it-keycloak \
     $(printf 'graft-it-redis-c%s ' $REDIS_CLUSTER_PORTS) graft-it-redis-sm graft-it-redis-sr graft-it-redis-sentinel graft-it-envoy graft-it-toxiproxy graft-it-vault graft-it-moto \
     graft-it-kafka-c1 graft-it-kafka-c2 graft-it-kafka-c3 graft-it-nats-c1 graft-it-nats-c2 graft-it-nats-c3 >/dev/null 2>&1 || true
   podman network rm graft-it >/dev/null 2>&1 || true
@@ -297,6 +301,7 @@ export GRAFT_IT_MYSQL_DSN="root:graft@tcp(127.0.0.1:$MY_PORT)/graft?parseTime=tr
 export GRAFT_IT_REDIS_ADDR="127.0.0.1:$REDIS_PORT"
 export GRAFT_IT_KAFKA_BROKERS="127.0.0.1:$KAFKA_PORT"
 export GRAFT_IT_NATS_URL="nats://127.0.0.1:$NATS_PORT"
+export GRAFT_IT_RABBITMQ_URL="amqp://guest:guest@127.0.0.1:$RABBIT_PORT/"
 export GRAFT_IT_OTLP_ENDPOINT="127.0.0.1:$OTLP_PORT"
 export GRAFT_IT_KEYCLOAK_ISSUER="http://127.0.0.1:$KC_PORT/realms/graft"
 export GRAFT_IT_CERTS="$CERTS"

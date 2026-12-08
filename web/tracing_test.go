@@ -114,3 +114,40 @@ func TestProbesAreNotTraced(t *testing.T) {
 		t.Fatalf("only the real request is traced, not orchestrator probes: %+v", spans)
 	}
 }
+
+// The default router's fused step behaves as RequestID followed by Tracing,
+// with one request copy fewer when the request is traced.
+func TestFusedRequestIDAndTracing(t *testing.T) {
+	rec := tracetest.Install(t)
+	var seenID string
+	final := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenID = graft.RequestID(r.Context())
+		if graft.TraceID(r.Context()) == "" {
+			t.Error("the handler runs inside the span")
+		}
+	})
+	fused := requestIDAndTracing()(final)
+	separate := RequestID()(Tracing()(final))
+	for name, h := range map[string]http.Handler{"fused": fused, "separate": separate} {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/x", nil)
+		req.Header.Set("X-Request-Id", "abc123")
+		h.ServeHTTP(w, req)
+		if w.Header().Get("X-Request-Id") != "abc123" || seenID != "abc123" {
+			t.Fatalf("%s: header %q, id in the handler %q", name, w.Header().Get("X-Request-Id"), seenID)
+		}
+	}
+	if n := len(rec.Spans()); n != 2 {
+		t.Fatalf("one span per request, got %d", n)
+	}
+	allocs := func(h http.Handler) float64 {
+		req := httptest.NewRequest(http.MethodGet, "/x", nil)
+		w := httptest.NewRecorder()
+		return testing.AllocsPerRun(200, func() { h.ServeHTTP(w, req) })
+	}
+	f, s := allocs(fused), allocs(separate)
+	t.Logf("traced request: %v allocations fused, %v separate", f, s)
+	if f > s-1 {
+		t.Fatalf("the fused step must save the second request copy: %v vs %v", f, s)
+	}
+}

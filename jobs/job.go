@@ -33,6 +33,7 @@ type Job[T any] struct {
 type defaults struct {
 	queue       string
 	maxAttempts int
+	priority    int
 }
 
 // Define declares a job. Names are stable identifiers stored with each queued
@@ -45,6 +46,7 @@ func Define[T any](name string, opts ...DefineOption) Job[T] {
 	for _, o := range opts {
 		o(&d)
 	}
+	declareJob[T](name, d)
 	return Job[T]{name: name, def: d}
 }
 
@@ -60,6 +62,10 @@ func DefaultQueue(q string) DefineOption { return func(d *defaults) { d.queue = 
 // DefaultMaxAttempts sets how many tries a job gets by default.
 func DefaultMaxAttempts(n int) DefineOption { return func(d *defaults) { d.maxAttempts = n } }
 
+// DefaultPriority sets the priority jobs are enqueued with (default 0; see
+// Priority).
+func DefaultPriority(n int) DefineOption { return func(d *defaults) { d.priority = n } }
+
 // EnqueueOption customises one Enqueue.
 type EnqueueOption func(*enqueueOpts)
 
@@ -69,12 +75,19 @@ type enqueueOpts struct {
 	runAt       time.Time
 	delay       time.Duration
 	unique      string
+	priority    int
 	batchID     string // set internally for batch callbacks
 	batchPos    int
 }
 
 // OnQueue overrides the queue for this job.
 func OnQueue(q string) EnqueueOption { return func(o *enqueueOpts) { o.queue = q } }
+
+// Priority sets this job's priority: among the jobs that are due on a queue,
+// workers claim higher priorities first (then the earliest due). The default
+// is 0, or the job's DefaultPriority; negative values run after it. A
+// priority orders the backlog; it does not pre-empt jobs already running.
+func Priority(n int) EnqueueOption { return func(o *enqueueOpts) { o.priority = n } }
 
 // MaxAttempts overrides the number of tries for this job.
 func MaxAttempts(n int) EnqueueOption { return func(o *enqueueOpts) { o.maxAttempts = n } }
@@ -98,7 +111,7 @@ var ErrDuplicate = errors.New("jobs: a job with this unique key is already queue
 // part of it: it becomes visible only when the transaction commits and vanishes
 // if it rolls back. It returns the job id.
 func (j Job[T]) Enqueue(ctx context.Context, q *Queue, payload T, opts ...EnqueueOption) (string, error) {
-	o := enqueueOpts{queue: j.def.queue, maxAttempts: j.def.maxAttempts}
+	o := enqueueOpts{queue: j.def.queue, maxAttempts: j.def.maxAttempts, priority: j.def.priority}
 	for _, opt := range opts {
 		opt(&o)
 	}

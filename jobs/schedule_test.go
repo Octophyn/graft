@@ -255,6 +255,35 @@ func TestCatchUp(t *testing.T) {
 	}
 }
 
+func TestCatchUpAll(t *testing.T) {
+	r, mk := schedRig(t)
+	s := mk()
+	if err := Add(s, "hourly", Every(time.Hour), Tick, "x", CatchUpAll(2)); err == nil || !strings.Contains(err.Error(), "AllowOverlap") {
+		t.Fatalf("CatchUpAll without AllowOverlap would collapse the ticks: %v", err)
+	}
+	if err := Add(s, "hourly", Every(time.Hour), Tick, "x", CatchUpAll(0), AllowOverlap()); err == nil {
+		t.Fatal("a max under 1 is refused")
+	}
+	if err := Add(s, "hourly", Every(time.Hour), Tick, "x", CatchUpAll(2), AllowOverlap()); err != nil {
+		t.Fatal(err)
+	}
+	// last ran at 10:00; down until 13:20, missing 11:00, 12:00 and 13:00: the last two replay
+	_, _ = r.d.Exec(ctx, "INSERT INTO graft_schedules (name, last_tick) VALUES ('hourly', ?)", utc("2026-01-01 10:00"))
+	s.catchUp(ctx, s.entries[0], utc("2026-01-01 13:20"))
+	if n := count(t, r, "name = 'tick'"); n != 2 {
+		t.Fatalf("CatchUpAll(2) replays the two most recent missed ticks: %d", n)
+	}
+	var last time.Time
+	_ = r.d.QueryRow(ctx, "SELECT last_tick FROM graft_schedules WHERE name='hourly'").Scan(&last)
+	if !last.Equal(utc("2026-01-01 13:00")) {
+		t.Fatalf("recorded tick: %v", last)
+	}
+	s.catchUp(ctx, s.entries[0], utc("2026-01-01 13:20"))
+	if n := count(t, r, "name = 'tick'"); n != 2 {
+		t.Fatalf("a second instance catching up finds nothing left: %d", n)
+	}
+}
+
 func TestSchedulerRunFiresOnTime(t *testing.T) {
 	r, mk := schedRig(t)
 	s := mk()

@@ -132,7 +132,7 @@ func (w *Worker) claim(ctx context.Context, n int) ([]claimed, error) {
 		" WHERE id IN (SELECT id FROM graft_jobs WHERE queue IN (" + addAll(w.cfg.Queues...) + ") AND name IN (" + addAll(names...) + ")" +
 		" AND ((status = " + add(StatePending) + " AND run_at <= " + add(now) + ") OR (status = " + add(StateRunning) + " AND locked_until < " + add(now) + "))" +
 		w.notActive(add) +
-		" ORDER BY run_at, created_at LIMIT " + add(n) + q.skip + ")" +
+		" ORDER BY priority DESC, run_at, created_at LIMIT " + add(n) + q.skip + ")" +
 		" RETURNING " + claimedCols
 	return db.QueryAll[claimed](ctx, q.d, stmt, args...)
 }
@@ -160,7 +160,7 @@ func (w *Worker) claimMySQL(ctx context.Context, n int, names []string) ([]claim
 	ready := "SELECT id FROM graft_jobs WHERE queue IN (" + addAll(w.cfg.Queues...) + ") AND name IN (" + addAll(names...) + ")" +
 		" AND ((status = " + add(StatePending) + " AND run_at <= " + add(now) + ") OR (status = " + add(StateRunning) + " AND locked_until < " + add(now) + "))" +
 		w.notActive(add) +
-		" ORDER BY run_at, created_at LIMIT " + add(n) + q.skip
+		" ORDER BY priority DESC, run_at, created_at LIMIT " + add(n) + q.skip
 	return db.Tx(ctx, q.d, func(ctx context.Context) ([]claimed, error) {
 		type idRow struct{ ID string }
 		rows, err := db.QueryAll[idRow](ctx, q.d, ready, args...)

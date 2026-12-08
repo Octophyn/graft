@@ -24,5 +24,6 @@ func Module() graft.Module {
 			NewDocs,
 		),
 		graft.Invoke(mountDocsFor),
+		graft.Invoke(func(d *Docs, a *graft.App) { d.surfaces = a.Surfaces }),
 	)
 }

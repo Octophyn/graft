@@ -23,6 +23,10 @@ type Provider struct {
 	Name         string
 	ClientID     string
 	ClientSecret string
+	// ClientSecretFunc, when set, is called for the secret at each code
+	// exchange instead of reading ClientSecret, so a rotated secret is picked
+	// up without a restart (see ClientConfig.ClientSecretFunc).
+	ClientSecretFunc func() string
 
 	// Issuer enables OIDC discovery ({issuer}/.well-known/openid-configuration)
 	// and ID-token verification.
@@ -97,6 +101,13 @@ func OIDC(name, issuer, clientID, clientSecret string, scopes ...string) *Provid
 }
 
 func (p *Provider) isOIDC() bool { return p.Issuer != "" }
+
+func (p *Provider) secret() string {
+	if p.ClientSecretFunc != nil {
+		return p.ClientSecretFunc()
+	}
+	return p.ClientSecret
+}
 
 func (p *Provider) validate() error {
 	if p.Name == "" || strings.ContainsAny(p.Name, "/ ?#") {
