@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -754,9 +755,23 @@ func TestInvalidFeatureConfigFailsStartup(t *testing.T) {
 			"datasources": map[string]any{"reporting": map[string]any{"driver": "sqlite", "dsn": "file:invalid_reporting?mode=memory"}}},
 		"tenant_database": map[string]any{"driver": "sqlite", "dsn": "file:invalid_{tenant}?mode=memory"},
 		"features":        map[string]any{"greeting_style": "whisper", "max_items": 0}})
+	openers := func() int { // database/sql pools running (one per open *sql.DB)
+		buf := make([]byte, 8<<20)
+		return strings.Count(string(buf[:runtime.Stack(buf, true)]), "database/sql.(*DB).connectionOpener")
+	}
+	before := openers()
 	_, err := graft.New(append(appOptions(), graft.WithConfig(cfg),
 		graft.WithLogger(slog.New(slog.NewTextHandler(io.Discard, nil))))...)
 	if err == nil || !strings.Contains(err.Error(), "features.greeting_style") || !strings.Contains(err.Error(), "features.max_items") {
 		t.Fatalf("want both problems reported at once, got: %v", err)
+	}
+	// The databases built before the configuration error (default and
+	// reporting) are closed again: a failed startup leaves no pool running.
+	deadline := time.Now().Add(2 * time.Second)
+	for openers() > before && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if n := openers() - before; n > 0 {
+		t.Fatalf("the failed startup left %d database pool(s) open", n)
 	}
 }

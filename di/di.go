@@ -435,6 +435,13 @@ func (c *Container) Instances() []any {
 	return append(out, c.built...)
 }
 
+// Constructed returns the singletons the container built itself, in
+// construction order (dependencies first), without the supplied values,
+// which belong to whoever supplied them.
+//
+// Internal: used by graft to release what a failed New or Start built.
+func (c *Container) Constructed() []any { return append([]any(nil), c.built...) }
+
 // Get resolves a singleton by type.
 func Get[T any](c *Container) (T, error) {
 	var zero T

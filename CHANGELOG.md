@@ -11,6 +11,24 @@ here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
 
+## 2026-12-08: v0.2.0 of every module
+
+Every module is at `v0.2.0`, including the first release of `events`,
+`messaging/avro`, `messaging/protobuf`, `messaging/rabbitmq`, `messaging/sqs`,
+`web/msgpack` and `web/protobuf`. Every module now requires Go 1.27.4.
+
+- **A failed startup releases what it built** (core, `db`). When
+  `graft.New` fails (an invalid configuration, a failing invoke) or `Start`
+  fails, the components the container constructed that implement
+  `io.Closer` are closed, newest first; supplied values are left to their
+  owner. Before, the databases built before the error kept their connection
+  pools open (two per database), which a process that retries startup
+  accumulated. `db.DB` and `db.Datasources` gain `Close` (the same as
+  `Stop`, safe to call twice), and a database whose query files fail to load
+  is closed before the error is returned. `graft/test`'s leak report now
+  shows the goroutines that are new rather than older ones with the same
+  stack.
+
 - **Go 1.27.4 is the minimum** for every module (was 1.27.0). Go 1.27.0
   through 1.27.3 carry GO-2026-6859: a client can crash an HTTP/1 server
   through `http.MaxBytesReader`, which `web` uses to bound every request

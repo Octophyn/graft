@@ -69,6 +69,7 @@ func Module(opts ...ModuleOption) graft.Module {
 			}
 			for _, q := range o.queries {
 				if err := d.LoadQueries(q.fsys, q.dir); err != nil {
+					_ = d.Close() // the constructor fails: nothing else would close the pools
 					return nil, err
 				}
 			}
