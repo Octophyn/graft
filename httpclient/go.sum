@@ -1,6 +1,6 @@
-github.com/Octophyn/graft v0.1.0 h1:bWdCecEd06LeVPfQnP0oyVTiM9UREAnnsDon/FPqpvs=
-github.com/Octophyn/graft v0.1.0/go.mod h1:gdKP3LmDqbdfEiOZOb6GYPZ1TaWakqrBfxJuCJmnSug=
-github.com/Octophyn/graft/resilience v0.1.0 h1:oqzSZvdwz4qZ0ry45FHVDAHf4tcv6LI1j0a1yxrFQP0=
-github.com/Octophyn/graft/resilience v0.1.0/go.mod h1:PDPECHKUpnuz2qCB5t5XfSU2k0ZvCaLx2c/4sqIk/yE=
+github.com/Octophyn/graft v0.2.0 h1:A7Pi/0fhEkcfwHDn630ofjAAAI1BdCpkl7w7gPfAhtU=
+github.com/Octophyn/graft v0.2.0/go.mod h1:BKdCT2rgHkAC1Ytq6R9zVmMrRgCCYz3+7viYVcOogb0=
+github.com/Octophyn/graft/resilience v0.2.0 h1:zyWB+/sDs97tuMN8zRfRoQkeQyD+IsNDDV8OzvFZ69Y=
+github.com/Octophyn/graft/resilience v0.2.0/go.mod h1:+/9rQM/EU4sEnG82vzHvOzizjzgrxZPJcMIKcgBrQbo=
 go.yaml.in/yaml/v3 v3.0.6 h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=
 go.yaml.in/yaml/v3 v3.0.6/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
