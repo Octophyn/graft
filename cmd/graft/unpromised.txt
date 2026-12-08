@@ -71,6 +71,7 @@ github.com/Octophyn/graft/db	NewDatasources	experimental	the parameters follow w
 github.com/Octophyn/graft/db	NoParams	experimental	named queries may change in a minor release.
 github.com/Octophyn/graft/db	One	experimental	named queries may change in a minor release.
 github.com/Octophyn/graft/db	OneQuery	experimental	named queries may change in a minor release.
+github.com/Octophyn/graft/db	OpenDatabases	internal	a test aid for finding databases left open; not part of the stable API.
 github.com/Octophyn/graft/db	QueryFinding	experimental	named queries may change in a minor release.
 github.com/Octophyn/graft/db	QueryInfo	experimental	named queries may change in a minor release.
 github.com/Octophyn/graft/db	QueryKind	experimental	named queries may change in a minor release.

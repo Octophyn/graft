@@ -130,6 +130,7 @@ func openDB(cfg Config, log *slog.Logger, profile string, migrations MigrationSe
 	if dialect.Name() == "mysql" && d.migrator.count() > 0 && !strings.Contains(strings.ToLower(cfg.DSN), "multistatements=true") {
 		log.Warn("the MySQL DSN lacks multiStatements=true: a migration file with several statements will fail")
 	}
+	trackOpen(d)
 	return d, nil
 }
 
@@ -190,6 +191,7 @@ func (d *DB) Stop(context.Context) error { return d.Close() }
 // than once, and lets a failed startup release a database it opened (the
 // application calls it for every component that implements io.Closer).
 func (d *DB) Close() error {
+	trackClose(d)
 	_ = d.health.Close()
 	return d.pool.Close()
 }

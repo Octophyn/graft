@@ -33,6 +33,7 @@ import (
 // no port, a throwaway database, and cleanup plus goroutine-leak checking.
 func startHarness(t *testing.T, extra ...graft.Option) *test.App {
 	t.Helper()
+	expectDatabasesClosed(t)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"id":7,"page":1,"kind":"b","tags":null,"since_set":false,"timeout":"5s","verbose":false,"trace":"","session":""}`))
