@@ -111,6 +111,7 @@ imethod Dialect.Quote(ident string) string
 imethod Dialect.SupportsReturning() bool
 imethod SchemaIntrospector.SchemaObjects(ctx context.Context, c Conn) (map[string]string, error)
 imethod TransactionalDDL.TransactionalDDL() bool
+method (*DB) Close() error
 method (*DB) Dialect() Dialect
 method (*DB) Exec(ctx context.Context, query string, args ...any) (stdsql.Result, error)
 method (*DB) HealthCheck(ctx context.Context) error
@@ -125,6 +126,7 @@ method (*DB) Start(ctx context.Context) error
 method (*DB) Stats() stdsql.DBStats
 method (*DB) Stop(context.Context) error
 method (*DB) Tx(ctx context.Context, fn func(ctx context.Context) error, opts ...TxOption) error
+method (*Datasources) Close() error
 method (*Datasources) Get(name string) (*DB, error)
 method (*Datasources) HealthCheck(ctx context.Context) error
 method (*Datasources) HealthName() string

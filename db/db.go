@@ -184,7 +184,12 @@ func (d *DB) startMigrations(ctx context.Context) error {
 }
 
 // Stop closes the pool.
-func (d *DB) Stop(context.Context) error {
+func (d *DB) Stop(context.Context) error { return d.Close() }
+
+// Close closes the connection pools, as Stop does. It is safe to call more
+// than once, and lets a failed startup release a database it opened (the
+// application calls it for every component that implements io.Closer).
+func (d *DB) Close() error {
 	_ = d.health.Close()
 	return d.pool.Close()
 }

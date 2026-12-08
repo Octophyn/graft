@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -220,11 +221,13 @@ func New(opts ...Option) (*App, error) {
 		}
 	}
 	if err := c.Build(); err != nil {
+		a.release()
 		return nil, err
 	}
 	for _, m := range a.modules {
 		for _, fn := range m.spec.invokes {
 			if err := c.Invoke(fn); err != nil {
+				a.release()
 				return nil, fmt.Errorf("module %q: invoke: %w", m.name, err)
 			}
 		}
@@ -234,6 +237,29 @@ func New(opts ...Option) (*App, error) {
 		a.steps = append(a.steps, a.secretsStep())
 	}
 	return a, nil
+}
+
+// release closes what the container constructed, newest first, after a New
+// or Start that failed: a component that holds resources from its
+// constructor (a database's connection pools) implements io.Closer, so a
+// failed startup does not leave them open. Supplied values are not closed:
+// they belong to whoever supplied them. Close must be safe to call after
+// Stop, and more than once. Errors are logged, the startup error is the one
+// returned.
+func (a *App) release() {
+	if a.container == nil {
+		return
+	}
+	built := a.container.Constructed()
+	for i := len(built) - 1; i >= 0; i-- {
+		c, ok := built[i].(io.Closer)
+		if !ok {
+			continue
+		}
+		if err := c.Close(); err != nil {
+			a.log.Warn("closing after a failed startup", "component", fmt.Sprintf("%T", built[i]), "error", err)
+		}
+	}
 }
 
 func (a *App) buildSteps() {
@@ -296,7 +322,11 @@ func (a *App) Start(ctx context.Context) error {
 				a.log.Error("startup failed", "error", err)
 				stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), a.shutdownTimeout)
 				defer cancel()
-				return errors.Join(err, a.stop(stopCtx))
+				err = errors.Join(err, a.stop(stopCtx))
+				// The component that failed, and those never started, may hold
+				// resources from their constructors (a database's pools).
+				a.release()
+				return err
 			}
 		}
 		if s.run != nil {
