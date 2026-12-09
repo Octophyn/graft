@@ -3,9 +3,9 @@ module github.com/Octophyn/graft/bench
 go 1.27.4
 
 require (
-	github.com/Octophyn/graft v0.1.0
+	github.com/Octophyn/graft v0.2.0
 	github.com/Octophyn/graft/actuator v0.0.0
-	github.com/Octophyn/graft/web v0.1.0
+	github.com/Octophyn/graft/web v0.2.0
 	github.com/gin-gonic/gin v1.12.0
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/go-playground/validator/v10 v10.30.6

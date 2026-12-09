@@ -4,14 +4,14 @@ For a team that knows Spring Boot and is moving a service (or starting its next 
 
 **How to read the code in this guide.** Every Go excerpt is taken from `e2e/`, which CI builds and tests (file names are given); excerpts are abridged where a `...` or a comment says so. The Java excerpts are typical Spring code written for contrast; they are illustrations, not tested, and your project will differ.
 
-**Maturity.** `graft` (core), `web`, `db`, `actuator`, `security` and `test` carry the v1 promise (see `STABILITY.md`). `cache`, `jobs`, `messaging`, `outbox`, `otel`, `httpclient`, `resilience`, `rpc`, `tenancy` and the `security/*` sub-modules (`oauth2`, `authserver`, `passwordx`, `webauthn`) are used and tested but pre-1.0: their API may change in a minor release. Every module is released as `v0.0.x` and versioned on its own (see `README.md`, "Versions"); below `v1.0.0` nothing is promised yet. The security review so far was done by the framework's author, not an independent party.
+**Maturity.** `graft` (core), `web`, `db`, `actuator`, `security` and `test` carry the v1 promise (see `STABILITY.md`). `cache`, `events`, `jobs`, `messaging` (and its drivers and codecs), `outbox`, `otel`, `httpclient`, `resilience`, `rpc`, `tenancy`, the secret managers (`secrets/*`), `web/msgpack`, `web/protobuf` and the `security/*` sub-modules (`oauth2`, `authserver`, `passwordx`, `webauthn`) are used and tested but pre-1.0: their API may change in a minor release. Every module is released (all at `v0.2.0` today) and versioned on its own (see `README.md`, "Versions"); below `v1.0.0` nothing is promised yet. The security review so far was done by the framework's author, not an independent party.
 
 ## 1. The shift in mental model
 
 | Spring Boot | Graft |
 |---|---|
 | Behaviour comes from annotations, component scanning and runtime proxies | Behaviour is written down: an explicit module list, explicit constructors, explicit transactions. There are no annotations and no proxies. |
-| `@GetMapping` methods on a controller class | A handler method on a plain struct, registered with `web.Get(api, path, web.Handle(h.Get, ...))` (or an `web.Endpoint[Req, Res]{...}` literal): a typed value, not an annotation. There is no raw-handler API at all. |
+| `@GetMapping` methods on a controller class | A handler method on a plain struct, registered with `web.Get(api, path, web.Handle(h.Get, ...))` (or a `web.Endpoint[Req, Res]{...}` literal): a typed value, not an annotation. There is no supported raw-handler API: every application endpoint is typed, documented and guarded. |
 | Request binding by parameter annotations (`@PathVariable`, `@RequestParam`, `@RequestBody`) | A request is a struct of typed wrappers (`web.Path[int]`, `web.Query[string]`, `web.Header[T]`, `web.Cookie[T]`, `web.Body[T]`). |
 | Bean Validation annotations on fields | A `Fields()` method on the type with typed rules that reference the real fields, so a rename updates them and a mistake panics at startup. |
 | `@Transactional` on a method | `db.Tx(ctx, d, func(ctx) ...)` around the code, with the transaction carried in the `context.Context`. |
@@ -69,8 +69,8 @@ If one thing is going to surprise a Spring developer it is the first row: there 
 | springdoc / Swagger UI | Graft Docs at `/_graft/docs` (with a try-it console) generated from the same declarations, and `graft.api.json` | `e2e/config/config.yaml` (`server.docs`) |
 | Spring Boot DevTools | `graft dev`: rebuild and restart on change, with a dev UI | `cmd/graft` |
 | start.spring.io | `graft new <name> --template rest\|grpc\|worker\|full` | `cmd/graft` |
-| `spring-boot:run`, `spring-boot:build-image`, the CycloneDX plugin, the OWASP dependency check | `graft run`, `graft build --image` (after `graft check`: fmt, vet, lint, tests, govulncheck, doctor), `graft sbom`, `graft licenses check`, `graft vuln` | `DevDocs/cli.md` |
-| Spring Cloud Vault, Spring Cloud AWS / GCP / Azure secrets (`spring.config.import=vault://`, `aws-secretsmanager:`) | `${vault://...}`, `${awssm://...}`, `${gcpsm://...}`, `${azkv://...}` in the configuration with `vault.Module()`, `aws.Module()`, `gcp.Module()`, `azure.Module()`; refreshed and rotated without a restart | `DevDocs/secrets.md` |
+| `spring-boot:run`, `spring-boot:build-image`, the CycloneDX plugin, the OWASP dependency check | `graft run`, `graft build --image` (after `graft check`: fmt, vet, lint, tests, govulncheck, doctor), `graft sbom`, `graft licenses check`, `graft vuln` | `cmd/graft` (`graft help`) |
+| Spring Cloud Vault, Spring Cloud AWS / GCP / Azure secrets (`spring.config.import=vault://`, `aws-secretsmanager:`) | `${vault://...}`, `${awssm://...}`, `${gcpsm://...}`, `${azkv://...}` in the configuration with `vault.Module()`, `aws.Module()`, `gcp.Module()`, `azure.Module()`; refreshed and rotated without a restart | `config/secrets.go`, `secrets/*` |
 | `@SpringBootTest`, `MockMvc`, `TestRestTemplate` | `test.Start(t, options...)`: the whole application in-process, no port, a throwaway database, goroutine-leak checking | `e2e/harness_test.go` |
 | gRPC starters | `rpc.Module()`, guarded by the same security module as HTTP | `e2e/grpc.go` |
 | Multi-tenancy (hand-rolled) | `tenancy.Module()`: resolve, enforce and isolate a tenant across HTTP, gRPC, database, cache and config | `e2e/tenants.go` |
@@ -278,14 +278,14 @@ Read this before estimating a migration.
 
 - **No ORM.** There are no entities, no lazy loading, no dirty checking, no derived query methods (`findByEmailAndActiveTrue`), no JPQL or Criteria API. `db.Repository` gives you CRUD and paging; anything else is SQL you write (`QueryOne` and friends) mapped into your structs. JPA-heavy code is the largest rewrite. Relationships become explicit queries and joins.
 - **No AOP and no proxies.** `@Transactional`, `@Cacheable`, `@Retryable`, `@Async`, `@Secured` and custom aspects have no annotation form. Each becomes a call or a declaration (see the map), and cross-cutting behaviour is middleware (`router.Use(...)`) or a wrapper you write.
-- **No component scanning, no conditional beans** (`@ConditionalOnProperty`, `@ConditionalOnClass`). Which modules run is decided by the list in `main`. For optional behaviour, read config inside a module and choose. The common case, picking an implementation by property (cache, database, broker), is built in: `cache.driver`, `database.driver`, `messaging.driver` select among the drivers you register, with named instances for more than one.
+- **No component scanning, no classpath conditions** (`@ConditionalOnClass`). Which modules run is decided by the list in `main`. Conditions on configuration and on the container exist as an explicit wrapper instead of an annotation: `graft.When(graft.Property("cache.enabled", "true"), cache.Module())`, with `graft.Profiles`, `graft.Missing[T]` (`@ConditionalOnMissingBean`), `graft.Present[T]`, `Not`, `AllOf` and `AnyOf`; `graft doctor` shows which groups applied. The common case, picking an implementation by property (cache, database, broker), is built in: `cache.driver`, `database.driver`, `messaging.driver` select among the drivers you register, with named instances for more than one.
 - **Spring Security's feature set, partly.** Provided: JWT/JWKS/OIDC verification, opaque-token introspection, API keys, Basic, sessions with CSRF (and a concurrent-session limit), remember-me, mutual-TLS client certificates, pre-authenticated gateway headers, magic links, OAuth2/OIDC login and an OAuth2 client (`security/oauth2`), passkeys (`security/webauthn`), a minimal authorization server (`security/authserver`), bcrypt/Argon2id (`security/passwordx`), role/scope checks per endpoint, CORS and rate limits. Not provided: form login, method security with SpEL (`@PreAuthorize`), a `UserDetailsService` (your `IdentityMapper` does that job), SAML, LDAP. Most of these new pieces are `Experimental:` / pre-1.0.
-- **No view layer.** No Thymeleaf or other template rendering, no static-site hosting beyond what you serve yourself. Graft is for APIs.
+- **No view layer.** No Thymeleaf or other server-side template rendering. Graft is for APIs; static files and single-page apps are served with `web.Static` (see the map).
 - **Spring Cloud, partly.** Secrets from Vault, AWS, GCP and Azure are built in (see the map). There is no config server, service discovery, gateway or Hystrix-style dashboard: resilience patterns and outbound HTTP exist; discovery and config distribution are your platform's job (Kubernetes, Consul, ...).
 - **No reactive stack.** Go's concurrency replaces WebFlux; a handler simply blocks on its goroutine.
 - **OpenAPI is an export, not the source.** Graft's own descriptor (`graft.api/v1`, a superset of what OpenAPI expresses) drives the docs site; an OpenAPI 3 document is offered for download from the docs (`server.docs.collection`) and written by `graft export openapi` (3.0 or 3.1, with `--check` to keep a committed copy fresh in CI), for gateways, generators, Postman and other tools.
 - **No bytecode-level extras:** no agent, no hot reload of a running JVM (`graft dev` rebuilds and swaps the process), no JMX.
-- **No client SDK or mock generation yet** (deliberately deferred).
+- **No client SDK generation** (deliberately deferred; generate one from `graft export openapi` with the OpenAPI tooling you already use). A mock server needs no generation: `graft mock` serves the API from its description, with example responses and declared errors.
 
 ## 5. Things that will bite a Spring developer
 
@@ -295,7 +295,7 @@ Read this before estimating a migration.
 4. **Zero values.** An absent JSON field and a field set to `0` are different things in the request but the same in a plain struct; use `web.Query[T]`'s `.Set` flag or a pointer when the difference matters (`e2e/params.go`).
 5. **Nothing is shared by default.** Beans are singletons because you provided them once; per-request state is created in the handler or read from the context.
 6. **Concurrency is yours.** The server is concurrent by construction; anything you keep in a struct field must be safe for concurrent use. `go test -race` is part of the culture; run it.
-7. **Unlimited by default, mostly.** The HTTP server has no global connection cap and no per-client connection limit; put those at the load balancer. WebSocket and SSE endpoints accept up to 1000 open connections each by default (`MaxConnections`; negative for unlimited).
+7. **Limits are coarse by default.** The HTTP server holds at most `server.max_connections` connections (10,000 by default; past it, new ones wait in the kernel queue), and WebSocket and SSE endpoints accept up to 1000 open connections each (`MaxConnections`; negative for unlimited). There is no per-client connection limit, and rate limits are per instance: put those at the load balancer. HSTS is off until you turn on `server.hsts`.
 
 ## 6. A migration path that keeps you shipping
 
@@ -319,4 +319,4 @@ Much of the above applies (explicit wiring, `context.Context`); the differences 
 | Hand-wired `main` with globals or a DI library | Modules and constructor injection, with startup wiring checks |
 | Swagger comments (`swaggo`) | Docs generated from the declarations and your Go doc comments |
 
-Compared on throughput, Graft is level with them on simple endpoints and ahead of Gin and Echo on a JSON body with validation in the benchmarks in `bench/`; those numbers are from one laptop with the load generator on the same machine.
+In process, a typed Graft endpoint takes 2–3.5× less time than the same endpoint in Gin, Echo or chi; over real sockets, where the network dominates, the `net/http` frameworks are within about 10% of each other ([`BENCHMARKS.md`](BENCHMARKS.md)). Those numbers are from one laptop with the load generator on the same machine.
