@@ -130,6 +130,8 @@ checks they all answer alike (`bench/servers.go`):
 | Start the databases and brokers `go.mod` uses, in containers | `graft services up` |
 | Send a request to the running app | `graft call POST /api/v1/notes --data '{"title":"x"}'` |
 | See every setting, its value and where it came from | `graft config show` / `graft config explain server.port` |
+| See how the components are wired | `graft graph --format mermaid` |
+| Give a front end the API before the backend exists | `graft mock` (example responses; `X-Mock-Error: CODE` for a declared error) |
 
 Tests start the whole application in process, with no port, and fail when it
 leaves goroutines behind; `db/dbtest` gives each test a throwaway database:
@@ -162,6 +164,7 @@ graft check                # fmt, vet, lint, generated code fresh, race tests, g
 graft build --image        # static, stripped release binary (24.6 MB for the full template), then the image
 graft sbom --out sbom.json # CycloneDX SBOM of what the binary links
 graft export openapi       # the OpenAPI document (3.0 or 3.1) for gateways and generators; --check in CI
+graft export asyncapi      # the AsyncAPI 3.0 document of your topics
 graft licenses check       # every linked module's license against a deny list
 ```
 
@@ -184,6 +187,9 @@ graft cache invalidate products 42 --yes
 graft console              # an interactive prompt: db query SELECT ..., jobs stats, migrate status
 graft logs level debug     # change a running instance's log level
 graft health               # probe /readyz
+graft diagnose --url https://shop.internal --fail-on critical
+                           # errors, latency, saturation, slow queries, backlogs, open circuits,
+                           # each with a suggestion; a deploy gate with --fail-on
 ```
 
 ## Upgrading Graft

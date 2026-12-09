@@ -15,7 +15,7 @@ Graft is a set of Go modules versioned independently. The **v1 promise** covers:
 | `graft/security` | `security` (JWT/OIDC, API keys, authorization, CORS, rate limits) |
 | `graft/test` | `test` (the in-process test harness) |
 
-Everything else (`cache`, `events`, `jobs`, `messaging` and its drivers, `outbox`, `otel`, `httpclient`, `resilience`, `rpc`, `tenancy`, the secret managers (`secrets/aws`, `secrets/gcp`,
+Everything else (`cache` and `cache/redis`, `events`, `jobs`, `messaging` with its drivers (`kafka`, `nats`, `rabbitmq`, `sqs`) and codecs (`protobuf`, `avro`), `outbox`, `otel`, `httpclient`, `resilience` and `resilience/shed`, `rpc`, `tenancy`, the secret managers (`secrets/aws`, `secrets/gcp`,
 `secrets/azure`, `secrets/vault`), the modules nested under `security`: `security/authserver`, `security/oauth2`, `security/passwordx`, `security/webauthn`, and those nested under `web`: `web/msgpack`, `web/protobuf`) is **pre-1.0**: it is used and tested, but its API may change in a minor release, and each change is noted in the changelog.
 
 The exact exported API of the v1 modules is recorded in [`api/`](api/README.md) and checked by CI (`make api-check`); a change that removes or alters anything listed there cannot be merged without being a deliberate, reviewed update of those files.
@@ -55,4 +55,4 @@ CI runs gofmt, `go vet`, `go test -race` in every module, the generated-code fre
 
 ## Releasing
 
-Modules are tagged by directory (`v0.0.2` for the core, `web/v0.0.2`, `messaging/kafka/v0.0.3`...) in dependency order, with the workspace `replace` directives replaced by real versions in each `go.mod`. Each module is versioned on its own: a release covers only the modules that changed (`scripts/release.sh`), and each one is built and tested on its own, as users get it, before it is tagged. Today every module is below `v1.0.0`; the promise above starts when the six v1 modules are tagged `v1.0.0`.
+Modules are tagged by directory (`v0.2.0` for the core, `web/v0.2.0`, `messaging/kafka/v0.2.0`...) in dependency order, with the workspace `replace` directives replaced by real versions in each `go.mod`. Each module is versioned on its own: a release covers only the modules that changed (`scripts/release.sh`), and each one is built and tested on its own, as users get it, before it is tagged. Today every module is below `v1.0.0` (all at `v0.2.0`); the promise above starts when the six v1 modules are tagged `v1.0.0`.

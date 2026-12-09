@@ -35,12 +35,14 @@ func main() {
 }
 ```
 
-> **Status: pre-release (`v0.1.0`).** Every module is released and versioned on
-> its own (all at `v0.1.0` today; see [Versions](#versions)). The v1 API of the
-> core modules is reviewed and frozen
-> in the repository (see [Stability](#stability)), and every integration is
-> tested against the real service it talks to (see [Development](#development)).
-> Still to come: an independent security review and a 24-hour soak.
+> **Status: pre-1.0 (`v0.2.0`).** Graft is usable for small production
+> services today. Every module is released and versioned on its own (all at
+> `v0.2.0`; see [Versions](#versions)). The v1 API of the core modules is
+> reviewed and frozen in the repository (see [Stability](#stability)), and every
+> integration is tested against the real service it talks to (see
+> [How it is tested](#how-it-is-tested)). Before `v1.0.0`: an independent
+> security review and a 24-hour soak. Read [Before production](#before-production)
+> first.
 
 **See it in numbers:**
 - [Benchmarks](BENCHMARKS.md): against `net/http`, chi, Gin, Echo and Fiber,
@@ -88,6 +90,7 @@ Every import path starts with `github.com/Octophyn/graft`.
 | `actuator` | Health, readiness, Prometheus metrics, operations endpoints | **v1** |
 | `security` | Authentication (JWT, OIDC, API keys, OAuth2 login, passkeys), authorization, CSRF, CORS, rate limits | **v1** |
 | `test` | In-process app testing helpers | **v1** |
+| `web/msgpack`, `web/protobuf` | MessagePack and protobuf request and response bodies, negotiated next to JSON | pre-1.0 |
 | `cache` (+ `cache/redis`) | Typed caches in memory or Redis (single server, Cluster, Sentinel), with a circuit breaker for the backend | pre-1.0 |
 | `events` | In-process typed events: synchronous, async, or after the transaction commits | pre-1.0 |
 | `jobs` | Durable background jobs, batches and a distributed scheduler on Postgres, MySQL 8.0.1+ or SQLite | pre-1.0 |
@@ -111,10 +114,8 @@ cd shop
 GRAFT_PROFILE=dev go run .                 # http://localhost:8080
 ```
 
-While the repository is private, the `go` tool must fetch it directly and with
-your git credentials: run `go env -w GOPRIVATE='github.com/Octophyn/*'` once.
 Add modules with `go get github.com/Octophyn/graft/db@latest`. To work against a
-checkout instead, use `make bin && bin/graft new shop --replace "$PWD"`.
+checkout of this repository instead, use `make bin && bin/graft new shop --replace "$PWD"`.
 
 Open `http://localhost:8080/_graft/docs` for the generated API docs. During
 development, `graft dev` rebuilds and restarts on every change.
@@ -184,14 +185,20 @@ messaging:
   shipping and operating a service, with real output.
 - [`MIGRATING_FROM_SPRING.md`](MIGRATING_FROM_SPRING.md): Spring Boot concepts
   mapped to Graft.
+- [`STABILITY.md`](STABILITY.md): what the compatibility promise covers.
+- [`SECURITY.md`](SECURITY.md): reporting a vulnerability, and what has been
+  reviewed.
+- API reference: every package on
+  [pkg.go.dev](https://pkg.go.dev/github.com/Octophyn/graft); the CLI's own
+  reference is `graft help`.
 - [`CHANGELOG.md`](CHANGELOG.md): changes in each release. `graft upgrade` finds
   the breaking ones in your code, and `--fix` applies the mechanical ones.
 
 ## Versions
 
 Modules are versioned and tagged independently, with the directory as the tag
-prefix: `v0.1.0` is the core, `web/v0.1.0` the `web` module,
-`messaging/kafka/v0.1.0` the Kafka driver. A release covers only the modules
+prefix: `v0.2.0` is the core, `web/v0.2.0` the `web` module,
+`messaging/kafka/v0.2.0` the Kafka driver. A release covers only the modules
 that changed, so the versions of different modules differ; `go get
 github.com/Octophyn/graft/<module>@latest` takes the newest of each. Below
 `v1.0.0` no compatibility is promised; see [`CHANGELOG.md`](CHANGELOG.md) for
@@ -206,46 +213,87 @@ modules are pre-1.0 and may change in a minor release. A declaration whose doc
 comment starts a paragraph with `Internal:` or `Experimental:` is outside the
 promise.
 
-## Development
+## The `graft` CLI
 
-The repository is a Go workspace of many modules, so `go test ./...` at the root
-covers only the core.
+For an application, the `graft` CLI is the toolkit (`graft help` lists
+everything):
+
+- **Develop:** `graft new`, `graft dev` (live reload and a dev UI),
+  `graft generate`, `graft test`, `graft run`, `graft call`, `graft mock`,
+  `graft services up` (the development databases and brokers, in containers).
+- **Check and ship:** `graft check` is the CI gate (format, vet, lint,
+  generated code, race tests, vulnerabilities, production-readiness checks);
+  `graft build` the release build (`--image` for the container); `graft sbom`,
+  `graft licenses check`, `graft security check`, `graft export openapi` and
+  `graft export asyncapi`, `graft docs diff` for breaking API changes.
+- **Inspect:** `graft routes`, `graft graph`, `graft config
+  validate|show|explain`, `graft doctor --profile prod`, `graft health`,
+  `graft diagnose` (errors, latency, saturation and backlogs of a running
+  instance, with a suggestion for each).
+- **Operate:** `graft migrate ...`, `graft jobs`, `graft outbox`,
+  `graft messaging dlq`, `graft cache`, `graft tenants`, `graft db`,
+  `graft logs level` and `graft tool <name>` (your application's own commands)
+  inspect and repair a running system through the application's binary, one at
+  a time or at the `graft console` prompt.
+- **Upgrade:** `graft upgrade` reports what a new Graft version changes in
+  your code, and `--fix` applies the mechanical rewrites.
+
+## Before production
+
+Graft's defaults are production defaults, but a few things are still yours to
+provide:
+
+- **Terminate TLS at a proxy or load balancer** in front of the service, and
+  set rate and connection limits there too (the app caps connections at
+  `server.max_connections`, 10,000 by default; `server.hsts` is off by
+  default). Rate limits in `security` are per instance.
+- **Use Postgres or MySQL** for more than one instance; SQLite is for a single
+  instance at low write load.
+- **Pin your versions.** Modules below `v1.0.0` may change in a minor release;
+  read [`CHANGELOG.md`](CHANGELOG.md) and run `graft upgrade` when you move.
+- **No independent security review yet.** The security design was reviewed by
+  its author ([`SECURITY.md`](SECURITY.md)). Before you put Graft in front of
+  sensitive data, review the parts you use.
+- **Run `graft doctor --profile prod` and `graft security check`** before the
+  first deploy: they report development settings left in production.
+
+## How it is tested
+
+- Race tests in every module; the generated and reflective paths compared
+  request by request; the exported API of the v1 modules checked against
+  recorded baselines; what clients see (statuses, headers, the envelope, the
+  error codes) checked against a golden file.
+- Every integration against the real service: Postgres 15–18, MySQL 8.0–9,
+  Redis (single, TLS, Cluster, Sentinel), Kafka and NATS (single nodes and
+  3-node clusters), RabbitMQ 4, an OpenTelemetry collector, Keycloak, gRPC
+  through Envoy, Vault and AWS Secrets Manager (through Moto). TLS and every
+  authentication mode, databases and brokers killed under load, a cluster
+  losing a node, chaos (stalled, slow and reset connections through
+  Toxiproxy), tenant isolation, dead-lettering and de-duplication under
+  redelivery.
+- Fuzzing of the parsers that face untrusted input, the Autobahn WebSocket
+  suite, `govulncheck` over every module, and allocation and timing budgets
+  ([`BENCHMARKS.md`](BENCHMARKS.md)).
+
+## Building from source
+
+The repository is a Go workspace of many modules, so `go test ./...` at the
+root covers only the core.
 
 ```bash
-make ci            # what CI runs: format, vet, race tests in every module,
-                   # generated-code freshness, API and upgrade checks, doc lint
-make test          # race tests in every module, then allocation budgets
-make integration   # against the real services, started with podman (below)
-make fuzz          # fuzz the parsers of untrusted input
-make vuln          # govulncheck over every module
+make bin           # bin/graft, the CLI
+make ci            # format, vet, race tests in every module, generated-code
+                   # freshness, API and upgrade checks, doc lint
+make integration   # against the real services (needs podman and a few GB of memory)
 ```
 
-For an application, the `graft` CLI is the toolkit: `graft check` is its CI
-gate (format, vet, lint, generated code, race tests, vulnerabilities,
-production-readiness checks), `graft build` the release build (and
-`--image` the container), `graft test`, `graft run`, `graft routes`,
-`graft config validate|show|explain`, `graft health`, `graft migrate ...` and
-`graft version`; `graft security check`, `graft sbom` and `graft licenses
-check` cover security and the supply chain, `graft services up` starts the
-development databases and brokers, `graft bench` keeps benchmark baselines.
-In operation, `graft jobs`, `graft outbox`, `graft messaging
-dlq`, `graft cache`, `graft tenants`, `graft db` and `graft tool <name>` (your
-application's own commands) inspect and repair a running system through the
-application's binary, one at a time or at the `graft console` prompt; `graft help` and `graft ops` list them all.
+## Maintenance
 
-`make integration` starts Postgres, MySQL, Redis (single, Cluster, Sentinel),
-Kafka and NATS (single nodes and 3-node clusters), RabbitMQ, an OpenTelemetry collector,
-Keycloak and Toxiproxy, and tests every module against them: TLS and every
-authentication mode, databases and brokers killed under load, a cluster losing
-a node, chaos (stalled, slow and reset connections through Toxiproxy), tenant isolation, dead-lettering and de-duplication under redelivery,
-and an OAuth2 login through Keycloak. It needs podman and a few GB of memory,
-and takes about ten minutes.
-
-GitHub Actions runs `make ci` on every push and pull request, `govulncheck`
-weekly and on pull requests, and fuzzing and the Autobahn WebSocket suite
-weekly; Dependabot proposes dependency updates weekly.
-
-Run a single test from its module: `cd web && go test -race -run TestName ./...`.
+Graft is designed and maintained by a single developer. It is published for
+anyone to use under the Apache License, but it is **not open to code
+contributions: pull requests are not accepted.** Bug reports and feature
+requests are welcome as GitHub issues; security problems go through
+[`SECURITY.md`](SECURITY.md), never a public issue.
 
 ## Security
 
