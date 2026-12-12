@@ -1,10 +1,12 @@
-# Migrating from Spring Boot to Graft
+# Migrating from Spring Boot
+
+Spring Boot concepts mapped to Graft, one resource written both ways, and what does not carry over. The last section covers coming from Gin, Echo or chi.
 
 For a team that knows Spring Boot and is moving a service (or starting its next one) on Graft. It maps what you know to what exists, shows the Graft side with code that compiles and is tested in this repository, and says plainly what has no equivalent.
 
 **How to read the code in this guide.** Every Go excerpt is taken from `e2e/`, which CI builds and tests (file names are given); excerpts are abridged where a `...` or a comment says so. The Java excerpts are typical Spring code written for contrast; they are illustrations, not tested, and your project will differ.
 
-**Maturity.** `graft` (core), `web`, `db`, `actuator`, `security` and `test` carry the v1 promise (see `STABILITY.md`). `cache`, `events`, `jobs`, `messaging` (and its drivers and codecs), `outbox`, `otel`, `httpclient`, `resilience`, `rpc`, `tenancy`, the secret managers (`secrets/*`), `web/msgpack`, `web/protobuf` and the `security/*` sub-modules (`oauth2`, `authserver`, `passwordx`, `webauthn`) are used and tested but pre-1.0: their API may change in a minor release. Every module is released (all at `v0.2.0` today) and versioned on its own (see `README.md`, "Versions"); below `v1.0.0` nothing is promised yet. The security review so far was done by the framework's author, not an independent party.
+**Maturity.** `graft` (core), `web`, `db`, `actuator`, `security` and `test` carry the v1 promise (see [Stability](../reference/stability.md)). `cache`, `events`, `jobs`, `messaging` (and its drivers and codecs), `outbox`, `otel`, `httpclient`, `resilience`, `rpc`, `tenancy`, the secret managers (`secrets/*`), `web/msgpack`, `web/protobuf` and the `security/*` sub-modules (`oauth2`, `authserver`, `passwordx`, `webauthn`) are used and tested but pre-1.0: their API may change in a minor release. Every module is released (all at `v0.2.0` today) and versioned on its own (see [Modules](../reference/modules.md)); below `v1.0.0` nothing is promised yet. The security review so far was done by the framework's author, not an independent party.
 
 ## 1. The shift in mental model
 
@@ -153,7 +155,7 @@ var ErrUserNotFound = errs.NotFound("USER_NOT_FOUND", "user not found")
 return User{}, ErrUserNotFound.With("id", in.ID.Value)
 ```
 
-An error is a value with a **stable machine-readable code** (`USER_NOT_FOUND`), an HTTP status and a message. The response is the failure envelope: `status: "failure"`, that code, the message as `msg`, the `request_id` and `trace_id`, and as `data` any details you attach with `With` (the list of violations for a validation error). Successes use the same envelope with `status: "success"`, `code: "OK"` and the value in `data`. An error that is not an `*errs.Error` becomes a 500 with no detail leaked. The codes are part of the compatibility promise (`STABILITY.md`); the messages are for people.
+An error is a value with a **stable machine-readable code** (`USER_NOT_FOUND`), an HTTP status and a message. The response is the failure envelope: `status: "failure"`, that code, the message as `msg`, the `request_id` and `trace_id`, and as `data` any details you attach with `With` (the list of violations for a validation error). Successes use the same envelope with `status: "success"`, `code: "OK"` and the value in `data`. An error that is not an `*errs.Error` becomes a 500 with no detail leaked. The codes are part of the compatibility promise ([Stability](../reference/stability.md)); the messages are for people.
 
 ### Dependency injection and configuration
 
@@ -319,4 +321,4 @@ Much of the above applies (explicit wiring, `context.Context`); the differences 
 | Hand-wired `main` with globals or a DI library | Modules and constructor injection, with startup wiring checks |
 | Swagger comments (`swaggo`) | Docs generated from the declarations and your Go doc comments |
 
-In process, a typed Graft endpoint takes 2–3.5× less time than the same endpoint in Gin, Echo or chi; over real sockets, where the network dominates, the `net/http` frameworks are within about 10% of each other ([`BENCHMARKS.md`](BENCHMARKS.md)). Those numbers are from one laptop with the load generator on the same machine.
+In process, a typed Graft endpoint takes 2–3.5× less time than the same endpoint in Gin, Echo or chi; over real sockets, where the network dominates, the `net/http` frameworks are within about 10% of each other ([Benchmarks](../reference/benchmarks.md)). Those numbers are from one laptop with the load generator on the same machine.

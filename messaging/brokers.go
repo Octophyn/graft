@@ -100,6 +100,9 @@ func (bs *Brokers) Get(name string) (Broker, error) {
 }
 
 type brokerConfig struct {
+	// Driver selects the broker of this named instance (memory, kafka, nats,
+	// rabbitmq, sqs); its keys go under the same prefix
+	// (messaging.brokers.<name>.kafka.brokers).
 	Driver string `validate:"required"`
 }
 

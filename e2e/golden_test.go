@@ -10,7 +10,7 @@ package e2e
 //
 //	go test -run TestBehaviourBaseline -update .   # rewrite the baseline, then review its diff
 //
-// STABILITY.md: the envelope, the stable error codes, the statuses and the
+// DevDocs/reference/stability.md: the envelope, the stable error codes, the statuses and the
 // documented headers change only additively within v1.
 
 import (
@@ -131,7 +131,7 @@ func TestBehaviourBaseline(t *testing.T) {
 		t.Fatalf("no baseline (%v): run go test -run TestBehaviourBaseline -update . and review it", err)
 	}
 	if !bytes.Equal(want, []byte(got)) {
-		t.Fatalf("behaviour changed against %s:\n%s\nIf the change is intended and compatible (STABILITY.md), rerun with -update and review the diff.", path, firstDiff(string(want), got))
+		t.Fatalf("behaviour changed against %s:\n%s\nIf the change is intended and compatible (DevDocs/reference/stability.md), rerun with -update and review the diff.", path, firstDiff(string(want), got))
 	}
 }
 

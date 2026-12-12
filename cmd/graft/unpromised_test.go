@@ -239,7 +239,7 @@ func TestEveryModuleIsV1OrPreV1(t *testing.T) {
 			listed = listed || path == prefix || strings.HasPrefix(path, prefix+"/")
 		}
 		if !listed {
-			t.Errorf("module %s is neither a v1 module nor in preV1 (cmd/graft/upgrade.go) and STABILITY.md", dir)
+			t.Errorf("module %s is neither a v1 module nor in preV1 (cmd/graft/upgrade.go) and DevDocs/reference/stability.md", dir)
 		}
 	}
 }

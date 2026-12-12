@@ -26,9 +26,13 @@ import (
 type Config struct {
 	Addrs      []string `validate:"required"`
 	MasterName string   `config:"master_name"`
-	Username   string
-	Password   string `secret:"true"`
-	DB         int    `validate:"min=0,max=15"`
+	// Username and Password authenticate to Redis (ACL user; password alone for
+	// the default user). Password is rotated live when it comes from a secret
+	// manager.
+	Username string
+	// Password authenticates to Redis, with Username for an ACL user.
+	Password string `secret:"true"`
+	DB       int    `validate:"min=0,max=15"`
 	// TLS connects with TLS, verifying the server against the system roots.
 	// The tls_* files give a private CA, a client certificate (mutual TLS)
 	// and the name to verify; setting any of them turns TLS on.

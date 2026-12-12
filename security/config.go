@@ -79,20 +79,36 @@ type OIDCConfig struct {
 
 // CORSConfig configures cross-origin access. Empty AllowedOrigins disables it.
 type CORSConfig struct {
-	AllowedOrigins   []string      `config:"allowed_origins"`
-	AllowedMethods   []string      `config:"allowed_methods" default:"GET,POST,PUT,PATCH,DELETE"`
-	AllowedHeaders   []string      `config:"allowed_headers" default:"Authorization,Content-Type,Idempotency-Key,X-Request-ID"`
-	ExposedHeaders   []string      `config:"exposed_headers" default:"X-Request-ID"`
-	AllowCredentials bool          `config:"allow_credentials"`
-	MaxAge           time.Duration `config:"max_age" default:"10m"`
+	// AllowedOrigins lists the origins allowed to call cross-origin
+	// ("https://app.example.com"); empty disables CORS.
+	AllowedOrigins []string `config:"allowed_origins"`
+	// AllowedMethods are the methods a cross-origin request may use.
+	AllowedMethods []string `config:"allowed_methods" default:"GET,POST,PUT,PATCH,DELETE"`
+	// AllowedHeaders are the request headers a cross-origin request may send.
+	AllowedHeaders []string `config:"allowed_headers" default:"Authorization,Content-Type,Idempotency-Key,X-Request-ID"`
+	// ExposedHeaders are the response headers a browser lets the calling script
+	// read.
+	ExposedHeaders []string `config:"exposed_headers" default:"X-Request-ID"`
+	// AllowCredentials lets cross-origin requests carry cookies and Authorization
+	// headers; it requires explicit origins.
+	AllowCredentials bool `config:"allow_credentials"`
+	// MaxAge is how long a browser may cache a preflight response.
+	MaxAge time.Duration `config:"max_age" default:"10m"`
 }
 
 // RateLimitConfig configures a per-client-IP token bucket.
 type RateLimitConfig struct {
-	Enabled           bool
-	RequestsPerSecond float64  `config:"requests_per_second" default:"20" validate:"min=0.001"`
-	Burst             int      `default:"40" validate:"min=1"`
-	ExemptPaths       []string `config:"exempt_paths" default:"/healthz,/readyz,/startupz,/metrics"`
+	// Enabled turns on the service-wide rate limit: a token bucket per client,
+	// counted per instance.
+	Enabled bool
+	// RequestsPerSecond is the sustained rate allowed per client (a token bucket
+	// per authenticated identity, else per client IP). The limit is per instance.
+	RequestsPerSecond float64 `config:"requests_per_second" default:"20" validate:"min=0.001"`
+	// Burst is how many requests a client may make at once above the sustained
+	// rate.
+	Burst int `default:"40" validate:"min=1"`
+	// ExemptPaths are never rate limited (health probes and metrics by default).
+	ExemptPaths []string `config:"exempt_paths" default:"/healthz,/readyz,/startupz,/metrics"`
 	// TrustProxyHeader takes the client IP from X-Forwarded-For instead of the
 	// connection. Enable it only when every request really passes through your
 	// own proxy; otherwise clients can send the header themselves.

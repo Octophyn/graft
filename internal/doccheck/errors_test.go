@@ -1,0 +1,203 @@
+package doccheck
+
+import (
+	"fmt"
+	"go/ast"
+	"go/token"
+	"net/http"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// ctorStatus is the HTTP status of each errs constructor that takes a code.
+var ctorStatus = map[string]int{
+	"BadRequest":      http.StatusBadRequest,
+	"Unauthorized":    http.StatusUnauthorized,
+	"Forbidden":       http.StatusForbidden,
+	"NotFound":        http.StatusNotFound,
+	"Conflict":        http.StatusConflict,
+	"Unprocessable":   http.StatusUnprocessableEntity,
+	"TooManyRequests": http.StatusTooManyRequests,
+	"Unavailable":     http.StatusServiceUnavailable,
+	"Timeout":         http.StatusGatewayTimeout,
+}
+
+// statusNames maps the net/http constants used with errs.New to their values.
+var statusNames = func() map[string]int {
+	m := map[string]int{}
+	for code := 100; code < 600; code++ {
+		text := http.StatusText(code)
+		if text == "" {
+			continue
+		}
+		name := "Status" + strings.NewReplacer(" ", "", "-", "", "'", "").Replace(text)
+		m[name] = code
+	}
+	// Constants whose names differ from their status text.
+	m["StatusRequestEntityTooLarge"] = http.StatusRequestEntityTooLarge
+	m["StatusRequestURITooLong"] = http.StatusRequestURITooLong
+	m["StatusTeapot"] = http.StatusTeapot
+	m["StatusUnprocessableEntity"] = http.StatusUnprocessableEntity
+	m["StatusRequestedRangeNotSatisfiable"] = http.StatusRequestedRangeNotSatisfiable
+	return m
+}()
+
+var codeRe = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
+
+// errorCode is one stable error code a module returns.
+type errorCode struct {
+	code, module, msg string
+	status            int
+}
+
+// errorCodes finds every error code passed as a literal to an errs
+// constructor in the published modules (and errs.Internal's INTERNAL).
+func errorCodes(t *testing.T) []errorCode {
+	t.Helper()
+	mods := modules(t)
+	moduleOf := func(dir string) string {
+		best := "."
+		for _, m := range mods {
+			if m != "." && (dir == m || strings.HasPrefix(dir, m+"/")) && len(m) > len(best) {
+				best = m
+			}
+		}
+		if best == "." {
+			return "graft (core)"
+		}
+		return best
+	}
+	seen := map[string]bool{}
+	var out []errorCode
+	for _, p := range packages(t) {
+		for _, f := range p.files {
+			errsName := ""
+			for name, path := range imports(f) {
+				if path == modulePath+"/errs" {
+					errsName = name
+				}
+			}
+			ast.Inspect(f, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok || len(call.Args) < 2 {
+					return true
+				}
+				fn := ""
+				switch x := call.Fun.(type) {
+				case *ast.SelectorExpr:
+					if id, ok := x.X.(*ast.Ident); ok && errsName != "" && id.Name == errsName {
+						fn = x.Sel.Name
+					}
+				case *ast.Ident:
+					if p.dir == "errs" {
+						fn = x.Name
+					}
+				}
+				status, known := ctorStatus[fn]
+				if fn == "New" && len(call.Args) >= 3 {
+					status, known = statusOf(call.Args[2]), true
+				}
+				if !known {
+					return true
+				}
+				code, ok := stringLit(call.Args[0])
+				if !ok || !codeRe.MatchString(code) {
+					return true
+				}
+				mod := moduleOf(p.dir)
+				if seen[mod+" "+code] {
+					return true
+				}
+				seen[mod+" "+code] = true
+				msg, _ := stringPrefix(call.Args[1])
+				out = append(out, errorCode{code: code, module: mod, msg: msg, status: status})
+				return true
+			})
+		}
+	}
+	out = append(out, errorCode{code: "INTERNAL", module: "graft (core)", msg: "internal error", status: http.StatusInternalServerError})
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].module != out[j].module {
+			return moduleRank(out[i].module) < moduleRank(out[j].module) || moduleRank(out[i].module) == moduleRank(out[j].module) && out[i].module < out[j].module
+		}
+		return out[i].code < out[j].code
+	})
+	return out
+}
+
+func moduleRank(m string) int {
+	if m == "graft (core)" {
+		return 0
+	}
+	return 1
+}
+
+func statusOf(e ast.Expr) int {
+	switch e := e.(type) {
+	case *ast.BasicLit:
+		if e.Kind == token.INT {
+			n, _ := strconv.Atoi(e.Value)
+			return n
+		}
+	case *ast.SelectorExpr:
+		if x, ok := e.X.(*ast.Ident); ok && x.Name == "http" {
+			return statusNames[e.Sel.Name]
+		}
+	}
+	return 0 // decided at run time
+}
+
+func stringLit(e ast.Expr) (string, bool) {
+	lit, ok := e.(*ast.BasicLit)
+	if !ok || lit.Kind != token.STRING {
+		return "", false
+	}
+	s, err := strconv.Unquote(lit.Value)
+	return s, err == nil
+}
+
+// stringPrefix is a message's literal text; a message built at run time
+// keeps its literal start, followed by an ellipsis.
+func stringPrefix(e ast.Expr) (string, bool) {
+	if s, ok := stringLit(e); ok {
+		return s, true
+	}
+	if b, ok := e.(*ast.BinaryExpr); ok && b.Op == token.ADD {
+		if s, ok := stringPrefix(b.X); ok {
+			return strings.TrimRight(s, " :") + " …", true
+		}
+	}
+	return "(set at run time)", false
+}
+
+// renderErrorCodes writes DevDocs/reference/error-codes.md.
+func renderErrorCodes(t *testing.T) string {
+	t.Helper()
+	var b strings.Builder
+	b.WriteString(`# Error codes
+
+Every stable error code Graft's modules return, with its HTTP status and default message. This page is generated from the source.
+
+<!-- Generated by internal/doccheck from the errs constructors. Do not edit: run make docs-update. -->
+
+A failure response carries the code in ` + "`code`" + ` and the message in ` + "`msg`" + ` of the [response envelope](../web/responses.md#the-response-envelope). Codes are part of the compatibility promise for the v1 modules: they are never renamed or removed within a major version ([Stability](stability.md)). Messages are for people and may be reworded, so match on the code. Your own codes are declared the same way (` + "`errs.NotFound(\"ORDER_NOT_FOUND\", \"order not found\")`" + `); see [Errors](../concepts/errors.md).
+
+A gRPC call gets the same code in the status details, with the matching gRPC status ([gRPC](../operations/grpc.md)). A status of "varies" is chosen when the error is created (an upstream's status, a WebSocket handshake failure).
+`)
+	mod := ""
+	for _, c := range errorCodes(t) {
+		if c.module != mod {
+			mod = c.module
+			fmt.Fprintf(&b, "\n## %s\n\n| Code | HTTP status | Default message |\n|---|---|---|\n", mod)
+		}
+		status := "varies"
+		if c.status != 0 {
+			status = strings.TrimSpace(fmt.Sprintf("%d %s", c.status, http.StatusText(c.status)))
+		}
+		fmt.Fprintf(&b, "| `%s` | %s | %s |\n", c.code, status, cell(c.msg, false))
+	}
+	return b.String()
+}

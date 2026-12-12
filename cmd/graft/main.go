@@ -145,7 +145,7 @@ Usage:
         Database migrations: scaffold and lint the files, and run them (or check the
         database against them) through the application. See "graft migrate help".
 
-  graft upgrade [dir ...] [--fix] [--format text|json] [--fail-on error|warning|none]
+  graft upgrade [dir ...] [--fix] [--format text|json|github] [--fail-on error|warning|none]
         Check an application written against an earlier Graft: uses of renamed,
         removed or reshaped API, of API that is exported but not promised
         (Internal/Experimental), pre-1.0 modules in use, the Graft versions in

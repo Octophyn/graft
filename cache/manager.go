@@ -25,6 +25,9 @@ const (
 
 // InstanceConfig is a named backend under "cache.instances.<name>".
 type InstanceConfig struct {
+	// Driver selects the backend of this named instance (memory, redis, or one
+	// registered with cache.Module); its keys go under the same prefix
+	// (cache.instances.<name>.redis.addrs).
 	Driver string `validate:"required"`
 }
 

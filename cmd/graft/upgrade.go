@@ -21,7 +21,7 @@ import (
 // not type-check or build), so it is conservative: it reports what it can prove
 // from the text and rewrites only what is a mechanical, unambiguous substitution.
 //
-//	graft upgrade [dir ...] [--fix] [--format text|json] [--fail-on error|warning|none]
+//	graft upgrade [dir ...] [--fix] [--format text|json|github] [--fail-on error|warning|none]
 //
 // What it checks:
 //
@@ -30,7 +30,7 @@ import (
 //     package-qualified name through the file's own import aliases;
 //   - go.mod: which Graft modules and versions are required, and whether a local
 //     replace is in use;
-//   - imports: which pre-1.0 modules the application depends on (STABILITY.md);
+//   - imports: which pre-1.0 modules the application depends on (DevDocs/reference/stability.md);
 //   - generated files: out of date with this generator (graft generate --check).
 //
 // --fix applies the rewrites that are safe: pure renames and reshaped calls.
@@ -77,14 +77,14 @@ var upgradeRules = []upRule{
 	// A rule with reshape rewrites a call whose shape changed (see upRule).
 }
 
-// Exported but not promised (STABILITY.md: "What is not promised"): every
+// Exported but not promised (DevDocs/reference/stability.md, "What is not promised"): every
 // top-level name in the generated table unpromised.txt. Hand-written code that
 // uses them can break in any release. They come after the rules above, so a
 // removal or rename is reported as such.
 func init() { upgradeRules = append(upgradeRules, unpromisedRules(unpromisedTable)...) }
 
 // moduleStatus says, for each import path prefix, whether the package carries
-// the v1 promise (STABILITY.md).
+// the v1 promise (DevDocs/reference/stability.md).
 var preV1 = map[string]string{
 	graftPath + "/cache":      "cache",
 	graftPath + "/events":     "events",
@@ -124,9 +124,15 @@ func cmdUpgrade(args []string) error {
 	format_, failOn := flags["format"], flags["fail-on"]
 	if format_ == "" {
 		format_ = "text"
+		// In GitHub Actions, setup-go's problem matcher turns every
+		// "file.go:line:col: message" line into an error annotation, warnings
+		// included: report through workflow commands, with the real severity.
+		if os.Getenv("GITHUB_ACTIONS") == "true" {
+			format_ = "github"
+		}
 	}
-	if format_ != "text" && format_ != "json" {
-		return fmt.Errorf("--format must be text or json")
+	if format_ != "text" && format_ != "json" && format_ != "github" {
+		return fmt.Errorf("--format must be text, json or github")
 	}
 	if failOn == "" {
 		failOn = sevError
@@ -208,7 +214,7 @@ func upgrade(dirs []string, fix bool) ([]upFinding, error) {
 			names = append(names, n)
 		}
 		sort.Strings(names)
-		out = append(out, upFinding{Rule: "pre-1.0", Severity: sevInfo, Message: "uses pre-1.0 modules whose API may change in a minor release: " + strings.Join(names, ", ") + " (see STABILITY.md; each change is in CHANGELOG.md)"})
+		out = append(out, upFinding{Rule: "pre-1.0", Severity: sevInfo, Message: "uses pre-1.0 modules whose API may change in a minor release: " + strings.Join(names, ", ") + " (see the Stability page of the Graft documentation; each change is in the changelog)"})
 	}
 	for _, m := range goMods {
 		out = append(out, checkGoMod(m)...)
@@ -556,6 +562,49 @@ func firstLines(s string, n int) string {
 
 // ---- report
 
+// githubAnnotation renders a finding as a GitHub Actions workflow command
+// (::error, ::warning or ::notice), so the run shows it with its severity.
+func githubAnnotation(f upFinding) string {
+	cmd := "notice"
+	switch f.Severity {
+	case sevError:
+		cmd = "error"
+	case sevWarning:
+		cmd = "warning"
+	}
+	if f.Fixed {
+		cmd = "notice"
+	}
+	var props []string
+	if f.File != "" {
+		props = append(props, "file="+ghEscape(f.File, true))
+		if f.Line > 0 {
+			props = append(props, fmt.Sprintf("line=%d", f.Line))
+			if f.Col > 0 {
+				props = append(props, fmt.Sprintf("col=%d", f.Col))
+			}
+		}
+	}
+	props = append(props, "title="+ghEscape("graft upgrade: "+f.Rule, true))
+	msg := f.Message
+	switch {
+	case f.Fixed:
+		msg += " [fixed]"
+	case f.Fixable:
+		msg += " [fixable with --fix]"
+	}
+	return "::" + cmd + " " + strings.Join(props, ",") + "::" + ghEscape(msg, false)
+}
+
+// ghEscape escapes a workflow command's message, or (prop) a property value.
+func ghEscape(s string, prop bool) string {
+	s = strings.NewReplacer("%", "%25", "\r", "%0D", "\n", "%0A").Replace(s)
+	if prop {
+		s = strings.NewReplacer(":", "%3A", ",", "%2C").Replace(s)
+	}
+	return s
+}
+
 func reportUpgrade(w io.Writer, findings []upFinding, format_, failOn string, fix bool) error {
 	count := map[string]int{}
 	remaining := map[string]int{}
@@ -578,6 +627,10 @@ func reportUpgrade(w io.Writer, findings []upFinding, format_, failOn string, fi
 		_ = enc.Encode(map[string]any{"findings": findings, "fixed": fixed, "fixable": fixable})
 	} else {
 		for _, f := range findings {
+			if format_ == "github" {
+				fmt.Fprintln(w, githubAnnotation(f))
+				continue
+			}
 			loc := f.File
 			if f.Line > 0 {
 				loc = fmt.Sprintf("%s:%d:%d", f.File, f.Line, f.Col)

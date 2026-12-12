@@ -329,6 +329,33 @@ func TestUpgradeReportAndExitCodes(t *testing.T) {
 	}
 }
 
+// Under GitHub Actions the report uses workflow commands, so a warning shows
+// as a warning (setup-go's problem matcher would make every line an error).
+func TestUpgradeReportGitHubAnnotations(t *testing.T) {
+	fs := []upFinding{
+		{File: "e2e/a.go", Line: 3, Col: 5, Rule: "internal", Severity: sevWarning, Message: "50% off,\nnot promised"},
+		{File: "e2e/go.mod", Rule: "version", Severity: sevInfo, Message: "note"},
+		{Rule: "generated", Severity: sevError, Message: "stale", Fixable: true},
+	}
+	var out bytes.Buffer
+	if err := reportUpgrade(&out, fs, "github", sevError, false); err != exitError(1) {
+		t.Errorf("the github format must keep the exit code: %v", err)
+	}
+	for _, want := range []string{
+		"::warning file=e2e/a.go,line=3,col=5,title=graft upgrade%3A internal::50%25 off,%0Anot promised\n",
+		"::notice file=e2e/go.mod,title=graft upgrade%3A version::note\n",
+		"::error title=graft upgrade%3A generated::stale [fixable with --fix]\n",
+		"1 error(s), 1 warning(s), 1 note(s)",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q in:\n%s", want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "e2e/a.go:3:5:") {
+		t.Errorf("a file:line:col: line would be caught by the problem matcher:\n%s", out.String())
+	}
+}
+
 // The rule table must agree with the frozen API (api/*.txt), or it rots: every
 // rename target must exist in the baseline, and every name a rule says is gone
 // or not promised must be absent from it.
