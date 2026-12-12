@@ -24,7 +24,7 @@ var projectName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 // latestRelease is the newest Graft release when this CLI was built. A CLI
 // installed from a tag (go install .../cmd/graft@v0.1.0) pins new projects to
 // its own version instead; this is for development builds, which have none.
-// Update it when releasing (Dev/RELEASING.md).
+// Update it when releasing.
 const latestRelease = "v0.2.0"
 
 // graftRelease is the Graft version new projects require: the CLI's own when

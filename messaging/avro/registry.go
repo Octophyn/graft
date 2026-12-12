@@ -46,8 +46,10 @@ type RegistryOptions struct {
 //	    username: orders-svc
 //	    password: ${awssm://prod/registry#password}
 type RegistryConfig struct {
-	URL           string `validate:"required"`
-	Username      string
+	URL      string `validate:"required"`
+	Username string
+	// Password authenticates to the registry with Username (HTTP basic
+	// authentication).
 	Password      string `secret:"true"`
 	Token         string `secret:"true"`
 	AllowInsecure bool   `config:"allow_insecure"`

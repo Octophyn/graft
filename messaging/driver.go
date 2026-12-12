@@ -62,6 +62,8 @@ func (d funcDriver) Open(ctx context.Context, in OpenInput) (Broker, error) {
 type memoryDriver struct{}
 
 type memoryConfig struct {
+	// Partitions per topic of the in-memory broker; messages with the same key go
+	// to the same partition, in order.
 	Partitions int `default:"4" validate:"min=1,max=1024"`
 }
 

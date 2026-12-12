@@ -1,9 +1,6 @@
-# Graft architecture
+# Architecture
 
-How Graft is built, and why it is fast without giving up the conveniences of a
-full framework. Every claim here points at the code or the test that proves it.
-Measured numbers are in [BENCHMARKS.md](BENCHMARKS.md); the developer workflow
-is in [DEVELOPER_EXPERIENCE.md](DEVELOPER_EXPERIENCE.md).
+How Graft is built, and why it is fast without giving up the conveniences of a full framework. Every claim here points at the code or the test that proves it.
 
 ## The design in one paragraph
 

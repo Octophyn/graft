@@ -17,7 +17,5 @@
 # throwaway CA and certificates written by scripts/services.sh up
 scripts/.it-certs/
 
-# kept locally, not in git: contributor notes, guides, Claude Code instructions
-/Dev/
-/DevDocs/
+# kept locally, not in git: Claude Code instructions
 /CLAUDE.md

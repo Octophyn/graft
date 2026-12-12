@@ -26,13 +26,17 @@ import (
 //	    prefix: shop-
 //	    sns_kms_key_id: alias/shop-events   # default alias/aws/sns
 type Config struct {
+	// Region is the AWS region; empty uses the default AWS configuration
+	// (AWS_REGION, the shared config file).
 	Region string
 	// Endpoint overrides the SNS and SQS endpoints (VPC interface endpoints,
 	// or an emulator in tests).
 	Endpoint string
 	// AssumeRoleARN, when set, is assumed (through STS) with the default
 	// credentials: topics and queues in another account.
-	AssumeRoleARN     string        `config:"assume_role_arn"`
+	AssumeRoleARN string `config:"assume_role_arn"`
+	// ExternalID is passed when assuming assume_role_arn, if the role requires
+	// one.
 	ExternalID        string        `config:"external_id"`
 	Prefix            string        `default:"graft-" validate:"max=40"`
 	VisibilityTimeout time.Duration `config:"visibility_timeout" default:"30s" validate:"min=1s,max=12h"`

@@ -8,16 +8,31 @@ import "time"
 // WriteTimeout also bounds streaming responses; handlers that stream (SSE,
 // downloads) should extend it with http.NewResponseController(w).SetWriteDeadline.
 type Config struct {
-	Host              string        `default:""`
-	Port              int           `default:"8080" validate:"min=0,max=65535"` // 0 = random free port
+	// Host is the address to listen on; empty listens on every interface.
+	Host string `default:""`
+	Port int    `default:"8080" validate:"min=0,max=65535"` // 0 = random free port
+	// ReadHeaderTimeout bounds reading a request's headers (slow-client
+	// protection).
 	ReadHeaderTimeout time.Duration `default:"5s" validate:"min=1ms"`
-	ReadTimeout       time.Duration `default:"30s" validate:"min=1ms"`
-	WriteTimeout      time.Duration `default:"30s" validate:"min=1ms"`
-	IdleTimeout       time.Duration `default:"120s" validate:"min=1ms"`
-	MaxHeaderBytes    int           `default:"1048576" validate:"min=1024"`
-	MaxBodyBytes      int64         `default:"1048576" validate:"min=1"`
-	ShutdownDelay     time.Duration `default:"0s"` // wait after going unready, before closing listeners (load balancer drain)
-	AccessLog         bool          `default:"true"`
+	// ReadTimeout bounds reading a whole request, body included. While a streamed
+	// upload (web.Multipart) is read it acts as an idle timeout instead.
+	ReadTimeout time.Duration `default:"30s" validate:"min=1ms"`
+	// WriteTimeout bounds writing a response, streaming ones included; a
+	// handler that streams extends it with
+	// http.NewResponseController(w).SetWriteDeadline.
+	WriteTimeout time.Duration `default:"30s" validate:"min=1ms"`
+	// IdleTimeout is how long a keep-alive connection may wait for its next
+	// request.
+	IdleTimeout time.Duration `default:"120s" validate:"min=1ms"`
+	// MaxHeaderBytes caps the size of a request's headers.
+	MaxHeaderBytes int `default:"1048576" validate:"min=1024"`
+	// MaxBodyBytes caps a request body; an endpoint's MaxBodyBytes replaces it for
+	// that endpoint. Past it the request is answered 413 PAYLOAD_TOO_LARGE.
+	MaxBodyBytes  int64         `default:"1048576" validate:"min=1"`
+	ShutdownDelay time.Duration `default:"0s"` // wait after going unready, before closing listeners (load balancer drain)
+	// AccessLog writes one log line per request (method, path without the query,
+	// status, duration).
+	AccessLog bool `default:"true"`
 	// ContextPath (server.context_path) is prepended to every application route,
 	// e.g. "/myapp" turns GET /orders into GET /myapp/orders, in the API
 	// descriptor and Graft Docs too. A leading "/" is added and a trailing one
@@ -54,6 +69,8 @@ type Config struct {
 // on only when every page (and, with include_subdomains, every subdomain) is
 // served over HTTPS.
 type HSTSConfig struct {
+	// Enabled sends Strict-Transport-Security on HTTPS responses. Turn it on only
+	// when the whole site is served over HTTPS: browsers remember it for max_age.
 	Enabled bool `default:"false"`
 	// MaxAge is how long browsers remember to use HTTPS only (default one year).
 	MaxAge time.Duration `config:"max_age" default:"8760h" validate:"min=0"`

@@ -2,7 +2,7 @@ package e2e
 
 import "testing"
 
-// The testing snippet in MIGRATING_FROM_SPRING.md, as written.
+// The testing snippet in DevDocs/guides/migrating-from-spring.md, as written.
 func TestMigrationGuideTestingSnippet(t *testing.T) {
 	app := startHarness(t)
 	app.POST("/api/v1/users").JSON(map[string]any{"name": "Ada Lovelace", "email": "ada@example.com"}).ExpectStatus(201)

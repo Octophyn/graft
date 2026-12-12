@@ -1,9 +1,6 @@
-# Developing with Graft
+# Developer workflow
 
-What building a service with Graft is like, from the first command to
-production, shown with real output and timings from a fresh project. The
-design is in [ARCHITECTURE.md](ARCHITECTURE.md); the performance numbers are in
-[BENCHMARKS.md](BENCHMARKS.md).
+What building a service with Graft is like, from the first command to production, with real output and timings from a fresh project.
 
 Timings below were taken on 2026-12-05 on a 4-core laptop **on battery in
 power-saving mode**, so a desk machine is faster; they are here to show the
@@ -36,7 +33,7 @@ The `full` template is a complete service, ready to extend:
 
 It comes with tests, development and production configuration, and a
 Dockerfile, in 538 lines of Go you write and 303 that `graft generate` writes.
-`make template-check` builds and tests every template on every CI run.
+Every template is built and its tests run on every change to Graft.
 
 ## One endpoint is one declaration
 
@@ -191,10 +188,3 @@ graft diagnose --url https://shop.internal --fail-on critical
                            # errors, latency, saturation, slow queries, backlogs, open circuits,
                            # each with a suggestion; a deploy gate with --fail-on
 ```
-
-## Upgrading Graft
-
-`graft upgrade` reads your code and reports what a new Graft version changes
-for it: renamed or reshaped API, use of API outside the stability promise,
-stale generated files. `--fix` applies the safe rewrites. The six v1 modules
-keep their API, checked against recorded baselines on every CI run.

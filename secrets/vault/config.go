@@ -22,8 +22,8 @@ type Config struct {
 	// AllowInsecureHTTP permits an http:// address. Vault then sends secrets
 	// and tokens in clear text: for a local development server only.
 	AllowInsecureHTTP bool `config:"allow_insecure_http"`
-	// TLS: a private CA, a client certificate (mutual TLS) and the name to
-	// verify the server against.
+	// The tls_* files: a private CA, a client certificate (mutual TLS) and the
+	// name to verify the server against.
 	TLSCAFile     string `config:"tls_ca_file"`
 	TLSCertFile   string `config:"tls_cert_file"`
 	TLSKeyFile    string `config:"tls_key_file"`

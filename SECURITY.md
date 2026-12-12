@@ -19,7 +19,7 @@ Graft is maintained by one person. These are the targets it holds itself to:
 
 ## Supported versions
 
-Every module is below `v1.0.0` today, and security fixes are released on the latest release of each module only: upgrade to receive them. Once the v1 modules reach `v1.0.0` (see `STABILITY.md`), the latest minor release of the latest major version receives security fixes; pre-1.0 modules keep receiving them on their latest release only.
+Every module is below `v1.0.0` today, and security fixes are released on the latest release of each module only: upgrade to receive them. Once the v1 modules reach `v1.0.0` (see [Stability](DevDocs/reference/stability.md)), the latest minor release of the latest major version receives security fixes; pre-1.0 modules keep receiving them on their latest release only.
 
 ## Scope
 
