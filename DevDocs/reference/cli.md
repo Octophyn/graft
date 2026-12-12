@@ -16,7 +16,7 @@ Build it with `make bin` (writes `bin/graft`) or `go build ./cmd/graft`.
 | `graft api snapshot\|check\|diff` | The exported Go API of a module and a check against a baseline (how this repo's `api/*.txt` work). |
 | `graft migrate new <name>` / `lint` | Scaffold the next numbered migration pair; check migration files without a database (CI). |
 | `graft migrate up\|down\|status\|check\|resolve\|accept-schema [--bin ./app] [--profile p] [--datasource n]` | Run migrations, or check the database against them, through the application in tool mode. Details: [Migrations](../data/migrations.md). |
-| `graft upgrade [dir...] [--fix] [--fail-on error]` | Report (and with `--fix`, rewrite) what moving to this Graft version breaks. |
+| `graft upgrade [dir...] [--fix] [--format text\|json\|github] [--fail-on error\|warning\|none]` | Report (and with `--fix`, rewrite) what moving to this Graft version breaks. `github` (the default under GitHub Actions) reports each finding as an annotation with its real severity. |
 
 `doctor`, `generate` (for the API docs) and `upgrade` run the app in *tool mode*: fully wired,
 never started, no port opened. `Invoke` functions still run, so keep side

@@ -22,6 +22,11 @@ here, and `graft upgrade` reports the ones it can detect in your code.
   generated from the source and checked in CI, so they cannot drift from the
   code. `graft upgrade` now points to the Stability page instead of
   `STABILITY.md`.
+- **`graft upgrade` annotations in GitHub Actions** (CLI). Under GitHub Actions
+  the report is now a list of workflow commands (`::warning file=...,line=...`),
+  also available as `--format github`. Before, `actions/setup-go`'s problem
+  matcher marked every `file:line:col:` line as an error, so warnings about
+  Internal or Experimental API showed as errors in a passing run.
 
 ## 2026-12-08: v0.2.0 of every module
 

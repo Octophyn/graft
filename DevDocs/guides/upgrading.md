@@ -16,6 +16,8 @@ graft upgrade --fix              # rewrite what is mechanical
 graft upgrade --fail-on error    # in CI: fail on anything that would break
 ```
 
+`--format json` gives machine-readable findings. Under GitHub Actions (`GITHUB_ACTIONS=true`) the default output is `--format github`: each finding is a workflow command (`::error`, `::warning`, `::notice`) pointing at its file and line, so a warning shows as a warning. Plain `file:line:col:` lines would be caught by `actions/setup-go`'s problem matcher, which marks every one as an error.
+
 ## What `graft upgrade` cannot see
 
 It reads source without type-checking or building, so it finds the names it can prove from the text. It does not see a changed *behaviour* behind an unchanged signature: the changelog records those, and every behaviour change that someone could have depended on is called out there.
