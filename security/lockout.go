@@ -26,12 +26,22 @@ import (
 //
 // Experimental: brute-force lockout may change in a minor release.
 type LockoutConfig struct {
-	Enabled       bool          `default:"true"`
-	MaxFailures   int           `config:"max_failures" default:"5" validate:"min=1"`
-	IPMaxFailures int           `config:"ip_max_failures" default:"50" validate:"min=1"`
-	Window        time.Duration `default:"15m" validate:"min=1s"`
-	Duration      time.Duration `default:"15m" validate:"min=1s"`
-	MaxDuration   time.Duration `config:"max_duration" default:"24h" validate:"min=1s"`
+	// Enabled turns brute-force lockout on for guessable credentials (passwords,
+	// basic authentication).
+	Enabled bool `default:"true"`
+	// MaxFailures locks an account after this many failed logins within the
+	// window, from any address.
+	MaxFailures int `config:"max_failures" default:"5" validate:"min=1"`
+	// IPMaxFailures locks a client address after this many failed logins within
+	// the window, across accounts (password spraying).
+	IPMaxFailures int `config:"ip_max_failures" default:"50" validate:"min=1"`
+	// Window is the period over which failures are counted.
+	Window time.Duration `default:"15m" validate:"min=1s"`
+	// Duration is the first lock's length; each further lock of the same account
+	// or address doubles it.
+	Duration time.Duration `default:"15m" validate:"min=1s"`
+	// MaxDuration caps how long one lock can last.
+	MaxDuration time.Duration `config:"max_duration" default:"24h" validate:"min=1s"`
 }
 
 // LockoutStore keeps lockout state. A cache.Store satisfies it (Redis), so

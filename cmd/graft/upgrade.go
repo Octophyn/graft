@@ -30,7 +30,7 @@ import (
 //     package-qualified name through the file's own import aliases;
 //   - go.mod: which Graft modules and versions are required, and whether a local
 //     replace is in use;
-//   - imports: which pre-1.0 modules the application depends on (STABILITY.md);
+//   - imports: which pre-1.0 modules the application depends on (DevDocs/reference/stability.md);
 //   - generated files: out of date with this generator (graft generate --check).
 //
 // --fix applies the rewrites that are safe: pure renames and reshaped calls.
@@ -77,14 +77,14 @@ var upgradeRules = []upRule{
 	// A rule with reshape rewrites a call whose shape changed (see upRule).
 }
 
-// Exported but not promised (STABILITY.md: "What is not promised"): every
+// Exported but not promised (DevDocs/reference/stability.md, "What is not promised"): every
 // top-level name in the generated table unpromised.txt. Hand-written code that
 // uses them can break in any release. They come after the rules above, so a
 // removal or rename is reported as such.
 func init() { upgradeRules = append(upgradeRules, unpromisedRules(unpromisedTable)...) }
 
 // moduleStatus says, for each import path prefix, whether the package carries
-// the v1 promise (STABILITY.md).
+// the v1 promise (DevDocs/reference/stability.md).
 var preV1 = map[string]string{
 	graftPath + "/cache":      "cache",
 	graftPath + "/events":     "events",
@@ -208,7 +208,7 @@ func upgrade(dirs []string, fix bool) ([]upFinding, error) {
 			names = append(names, n)
 		}
 		sort.Strings(names)
-		out = append(out, upFinding{Rule: "pre-1.0", Severity: sevInfo, Message: "uses pre-1.0 modules whose API may change in a minor release: " + strings.Join(names, ", ") + " (see STABILITY.md; each change is in CHANGELOG.md)"})
+		out = append(out, upFinding{Rule: "pre-1.0", Severity: sevInfo, Message: "uses pre-1.0 modules whose API may change in a minor release: " + strings.Join(names, ", ") + " (see the Stability page of the Graft documentation; each change is in the changelog)"})
 	}
 	for _, m := range goMods {
 		out = append(out, checkGoMod(m)...)

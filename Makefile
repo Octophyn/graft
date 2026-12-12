@@ -1,15 +1,15 @@
 # Graft development tasks. Every module is checked the same way CI does.
 
 MODULES := $(shell go list -m -f '{{.Dir}}')
-V1      := . web db actuator security test   # modules that carry the v1 API promise (see STABILITY.md)
+V1      := . web db actuator security test   # modules that carry the v1 API promise (see DevDocs/reference/stability.md)
 GRAFT   := bin/graft
 
-.PHONY: all ci ci-slow tidy-check test template-check perf-check integration integration-versions autobahn vet fmt generate-check api-check api-update unpromised upgrade-check docs-lint bin fuzz vuln
+.PHONY: all ci ci-slow tidy-check test template-check perf-check integration integration-versions autobahn vet fmt generate-check api-check api-update unpromised upgrade-check docs-lint docs-check docs-update bin fuzz vuln
 
 all: ci
 
 # What CI runs.
-ci: fmt vet tidy-check test generate-check api-check upgrade-check docs-lint template-check
+ci: fmt vet tidy-check test generate-check api-check upgrade-check docs-lint docs-check template-check
 
 bin:
 	@mkdir -p bin && go build -o $(GRAFT) ./cmd/graft
@@ -101,6 +101,17 @@ unpromised: bin
 # Every exported declaration of the v1 modules has a doc comment.
 docs-lint: bin
 	@for m in $(V1); do echo "== docs $$m"; $(GRAFT) api lint $$m || exit 1; done
+
+# The documentation in DevDocs/ against the code: links and anchors resolve,
+# every Graft identifier and configuration key a page names exists, every
+# module and CLI command is documented, and the generated reference pages
+# (configuration keys, error codes) are current. Also part of make test.
+docs-check:
+	go test -count=1 ./internal/doccheck
+
+# Rewrite the generated reference pages from the source; review the diff.
+docs-update:
+	go test -count=1 -run TestGeneratedReference ./internal/doccheck -args -update
 
 # Coarse fuzzing of the parsers that face untrusted input (FUZZTIME=2m for a longer run).
 FUZZTIME ?= 20s

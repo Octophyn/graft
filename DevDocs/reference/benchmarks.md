@@ -1,8 +1,10 @@
-# Graft benchmarks
+# Benchmarks
 
-Measured 2026-12-05 with the suite in [`bench/`](bench/). Every number here
+How Graft performs against `net/http`, chi, Gin, Echo and Fiber, in process and over the network, with the method and every limit stated. Every number can be reproduced with the suite in the repository.
+
+Measured 2026-12-05 with the suite in [`bench/`](../../bench). Every number here
 can be reproduced with the commands at the end. The design behind the numbers
-is in [ARCHITECTURE.md](ARCHITECTURE.md).
+is in [Architecture](../concepts/architecture.md).
 
 ## In short
 

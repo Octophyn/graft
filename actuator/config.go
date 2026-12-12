@@ -11,7 +11,10 @@ type Config struct {
 	// Port serves health, metrics and the /_graft endpoints on a separate
 	// listener, so they never share exposure with the public API. 0 serves them
 	// on the main server.
-	Port int    `default:"0" validate:"min=0,max=65535"`
+	Port int `default:"0" validate:"min=0,max=65535"`
+	// Host is the address of the management listener when Port is set; empty
+	// listens on every interface. Without a token, sensitive endpoints are served
+	// only on a loopback address.
 	Host string `default:""`
 
 	// Token, when set, is required (as "Authorization: Bearer <token>") for

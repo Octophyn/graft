@@ -36,9 +36,11 @@ import (
 // a cloud SDK, a custom dialer or SASL mechanism) build the Options with
 // OptionsFromSection and add franz-go options in code, or use DriverWith.
 type Config struct {
-	Brokers              []string      `validate:"required"`
-	ClientID             string        `config:"client_id" default:"graft"`
-	Partitions           int           `default:"4" validate:"min=1,max=10000"`
+	Brokers    []string `validate:"required"`
+	ClientID   string   `config:"client_id" default:"graft"`
+	Partitions int      `default:"4" validate:"min=1,max=10000"`
+	// ReplicationFactor is used, with Partitions, when the driver creates a
+	// missing topic.
 	ReplicationFactor    int           `config:"replication_factor" default:"1" validate:"min=1,max=10"`
 	DisableTopicCreation bool          `config:"disable_topic_creation"`
 	AckInterval          time.Duration `config:"ack_interval" default:"1s" validate:"min=10ms"`
@@ -66,19 +68,29 @@ type Config struct {
 	// identity pools...) and renews them before they expire.
 	// sasl_oauth_extensions are "key=value" SASL extensions, for example
 	// [logicalCluster=lkc-123, identityPoolId=pool-abc] for Confluent Cloud.
-	SASLOAuthTokenURL     string   `config:"sasl_oauth_token_url"`
-	SASLOAuthClientID     string   `config:"sasl_oauth_client_id"`
-	SASLOAuthClientSecret string   `config:"sasl_oauth_client_secret" secret:"true"`
-	SASLOAuthScopes       []string `config:"sasl_oauth_scopes"`
-	SASLOAuthExtensions   []string `config:"sasl_oauth_extensions"`
+	SASLOAuthTokenURL string `config:"sasl_oauth_token_url"`
+	// SASLOAuthClientID is the OAuth 2.0 client that fetches OAUTHBEARER tokens
+	// from sasl_oauth_token_url.
+	SASLOAuthClientID string `config:"sasl_oauth_client_id"`
+	// SASLOAuthClientSecret is the secret of sasl_oauth_client_id.
+	SASLOAuthClientSecret string `config:"sasl_oauth_client_secret" secret:"true"`
+	// SASLOAuthScopes are the scopes requested with each token.
+	SASLOAuthScopes []string `config:"sasl_oauth_scopes"`
+	// SASLOAuthExtensions are "key=value" SASL extensions sent with each token,
+	// for example logicalCluster=lkc-123 and identityPoolId=pool-abc for Confluent
+	// Cloud.
+	SASLOAuthExtensions []string `config:"sasl_oauth_extensions"`
 	// AWS_MSK_IAM signs in to Amazon MSK with an access key. Left empty, the
 	// standard AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_SESSION_TOKEN
 	// environment variables are read at each connection. For an IAM role
 	// (instance profile, EKS pod identity), use DriverWith with the AWS SDK's
 	// credentials (see the package documentation).
-	AWSAccessKeyID     string `config:"aws_access_key_id"`
+	AWSAccessKeyID string `config:"aws_access_key_id"`
+	// AWSSecretAccessKey is the secret of aws_access_key_id, for AWS_MSK_IAM.
 	AWSSecretAccessKey string `config:"aws_secret_access_key" secret:"true"`
-	AWSSessionToken    string `config:"aws_session_token" secret:"true"`
+	// AWSSessionToken is the session token of temporary AWS credentials, for
+	// AWS_MSK_IAM.
+	AWSSessionToken string `config:"aws_session_token" secret:"true"`
 }
 
 // FromConfig builds the broker from the "messaging.kafka" section. Pass it to

@@ -5,11 +5,23 @@ release: API changes, behaviour changes and fixes. Modules are versioned and
 tagged separately (`web/v0.1.0`), so each entry names the modules it touches.
 
 The core, `web`, `db`, `actuator`, `security` and `test` follow the v1
-compatibility promise once they reach `v1.0.0` (see `STABILITY.md`). The other
+compatibility promise once they reach `v1.0.0` (see
+[Stability](DevDocs/reference/stability.md)). The other
 modules are pre-1.0 and may change in a minor release; such changes are listed
 here, and `graft upgrade` reports the ones it can detect in your code.
 
 ## Unreleased
+
+- **Documentation moved to `DevDocs/`.** Every guide now lives in the
+  repository under `DevDocs/` (getting started, concepts, web, data, security,
+  async, operations, testing, reference, guides), which is also the source of
+  the documentation website. `ARCHITECTURE.md`, `BENCHMARKS.md`,
+  `DEVELOPER_EXPERIENCE.md`, `MIGRATING_FROM_SPRING.md` and `STABILITY.md` moved
+  there. New: a [configuration reference](DevDocs/reference/configuration.md)
+  and an [error code reference](DevDocs/reference/error-codes.md), both
+  generated from the source and checked in CI, so they cannot drift from the
+  code. `graft upgrade` now points to the Stability page instead of
+  `STABILITY.md`.
 
 ## 2026-12-08: v0.2.0 of every module
 

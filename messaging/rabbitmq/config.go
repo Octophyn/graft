@@ -24,15 +24,18 @@ import (
 // The password (or credentials in the URL) can come from a secret manager; a
 // rotated password is used by the next connection.
 type Config struct {
-	URL            string `validate:"required"`
-	Username       string
+	URL string `validate:"required"`
+	// Username and Password authenticate to RabbitMQ when the URL carries none;
+	// the password is rotated live when it comes from a secret manager.
+	Username string
+	// Password authenticates to RabbitMQ, with Username.
 	Password       string        `secret:"true"`
 	Partitions     int           `default:"4" validate:"min=1,max=256"`
 	ExchangePrefix string        `config:"exchange_prefix" default:"graft."`
 	Heartbeat      time.Duration `default:"10s" validate:"min=1s"`
 	ConnectionName string        `config:"connection_name" default:"graft"`
-	// TLS files for an amqps:// URL: a private CA, a client certificate
-	// (mutual TLS) and the name to verify.
+	// The tls_* files, for an amqps:// URL: a private CA, a client
+	// certificate (mutual TLS) and the name to verify.
 	TLSCAFile     string `config:"tls_ca_file"`
 	TLSCertFile   string `config:"tls_cert_file"`
 	TLSKeyFile    string `config:"tls_key_file"`
