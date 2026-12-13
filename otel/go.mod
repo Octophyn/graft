@@ -26,9 +26,9 @@ require (
 )
 
 require (
-	github.com/Octophyn/graft v0.2.0
-	github.com/Octophyn/graft/actuator v0.2.0
-	github.com/Octophyn/graft/web v0.2.0
+	github.com/Octophyn/graft v0.3.0
+	github.com/Octophyn/graft/actuator v0.3.0
+	github.com/Octophyn/graft/web v0.3.0
 	go.opentelemetry.io/contrib/bridges/otelslog v0.21.0
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp v0.24.0
