@@ -3,8 +3,8 @@ module github.com/Octophyn/graft/messaging/avro
 go 1.27.4
 
 require (
-	github.com/Octophyn/graft v0.2.0
-	github.com/Octophyn/graft/messaging v0.2.0
+	github.com/Octophyn/graft v0.3.0
+	github.com/Octophyn/graft/messaging v0.3.0
 	github.com/linkedin/goavro/v2 v2.15.0
 )
 
