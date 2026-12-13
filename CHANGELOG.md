@@ -10,7 +10,11 @@ compatibility promise once they reach `v1.0.0` (see
 modules are pre-1.0 and may change in a minor release; such changes are listed
 here, and `graft upgrade` reports the ones it can detect in your code.
 
-## Unreleased
+## 2026-12-13: v0.3.0 of every module
+
+First public release: the repository is public, so the modules are fetched
+through the Go module proxy like any other dependency, with no `GOPRIVATE` or
+git credentials.
 
 - **Documentation moved to `DevDocs/`.** Every guide now lives in the
   repository under `DevDocs/` (getting started, concepts, web, data, security,
@@ -27,6 +31,9 @@ here, and `graft upgrade` reports the ones it can detect in your code.
   also available as `--format github`. Before, `actions/setup-go`'s problem
   matcher marked every `file:line:col:` line as an error, so warnings about
   Internal or Experimental API showed as errors in a passing run.
+- **`graft new` hint** (CLI). When `go mod tidy` fails in a new project, the
+  hint now suggests checking that the Go module proxy is reachable, or
+  `--replace`, instead of setting `GOPRIVATE` and git credentials.
 
 ## 2026-12-08: v0.2.0 of every module
 
