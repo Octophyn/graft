@@ -15,8 +15,8 @@ bin:
 	@mkdir -p bin && go build -o $(GRAFT) ./cmd/graft
 
 # The unpublished modules (bench, e2e, integration) reach every Graft module
-# through a replace to its directory, so they build without fetching the
-# private repository; and their go.mod must be tidy on their own (GOWORK=off),
+# through a replace to its directory, so they test the code in the tree, never a
+# released version; and their go.mod must be tidy on their own (GOWORK=off),
 # as Dependabot reads them. A release raises the Graft modules' versions:
 # rerun `GOWORK=off go mod tidy` in each of them when this fails.
 INTERNAL := bench e2e integration
