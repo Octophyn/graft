@@ -1,6 +1,6 @@
-github.com/Octophyn/graft v0.2.0 h1:A7Pi/0fhEkcfwHDn630ofjAAAI1BdCpkl7w7gPfAhtU=
-github.com/Octophyn/graft v0.2.0/go.mod h1:BKdCT2rgHkAC1Ytq6R9zVmMrRgCCYz3+7viYVcOogb0=
-github.com/Octophyn/graft/web v0.2.0 h1:coVNfFtx4Lv3+Y/GIuUwggj1Yd41rbx0v7FnkEu3CTU=
-github.com/Octophyn/graft/web v0.2.0/go.mod h1:qaBlX05RvTOuhzCGkYMstQF5pszr2C3xpNJBCvzpNLE=
+github.com/Octophyn/graft v0.3.0 h1:WFUhtldTzhdl3VqX/ixncQcltlEOR2comfvlj5sfOzw=
+github.com/Octophyn/graft v0.3.0/go.mod h1:BKdCT2rgHkAC1Ytq6R9zVmMrRgCCYz3+7viYVcOogb0=
+github.com/Octophyn/graft/web v0.3.0 h1:i+s69J3rbg14clH4wyNTbcxcm05f9IpKsdnBjaIiFRA=
+github.com/Octophyn/graft/web v0.3.0/go.mod h1:Xxzd3sKH9vHr73xPSUmQ5XLlEL/EZvzpgrEc7VVSSIs=
 go.yaml.in/yaml/v3 v3.0.6 h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=
 go.yaml.in/yaml/v3 v3.0.6/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
