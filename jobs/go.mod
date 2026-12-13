@@ -3,8 +3,8 @@ module github.com/Octophyn/graft/jobs
 go 1.27.4
 
 require (
-	github.com/Octophyn/graft v0.2.0
-	github.com/Octophyn/graft/db v0.2.0
+	github.com/Octophyn/graft v0.3.0
+	github.com/Octophyn/graft/db v0.3.0
 	modernc.org/sqlite v1.64.0
 )
 
