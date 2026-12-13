@@ -180,8 +180,8 @@ func cmdNew(args []string) error {
 	if err := tidy.Run(); err != nil {
 		fmt.Println("warning: go mod tidy failed; run it yourself:", err)
 		if d.Replace == "" {
-			fmt.Printf("      go.mod requires Graft %s; if the repository is private, set GOPRIVATE=github.com/Octophyn/*\n", d.GraftVersion)
-			fmt.Println("      and git credentials, or re-run with --replace <path to your Graft checkout>.")
+			fmt.Printf("      go.mod requires Graft %s; check that the Go module proxy is reachable,\n", d.GraftVersion)
+			fmt.Println("      or re-run with --replace <path to your Graft checkout>.")
 			return nil
 		}
 	}

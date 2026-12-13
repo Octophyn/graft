@@ -1,0 +1,60 @@
+name: Bug report
+description: Something in Graft does not work as documented.
+labels: [bug, triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Graft is maintained by one person and pull requests are not accepted, so a clear report is the most useful contribution there is.
+        **Security problems go through the Security tab, never a public issue.**
+  - type: input
+    id: modules
+    attributes:
+      label: Graft modules and versions
+      description: From your go.mod, e.g. `github.com/Octophyn/graft v0.2.0`, `github.com/Octophyn/graft/web v0.2.0`.
+    validations:
+      required: true
+  - type: input
+    id: go
+    attributes:
+      label: Go version and OS
+      placeholder: go1.27.4 linux/amd64
+    validations:
+      required: true
+  - type: dropdown
+    id: codegen
+    attributes:
+      label: Generated code
+      description: Does the problem happen with `graft_gen.go` files, with the reflective fallback (`GRAFT_NO_CODEGEN=1`), or both?
+      options:
+        - Not sure / not relevant
+        - Only with generated code
+        - Only with the reflective fallback
+        - Both
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Include the full error, log lines or response body.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: Link the documentation page if the behaviour is documented.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      description: The smallest program, config and request that shows it. A failing test is the best reproduction.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else
+      description: Relevant config (secrets removed), `graft doctor` output, what you already tried.

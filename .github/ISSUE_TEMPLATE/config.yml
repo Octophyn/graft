@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/Octophyn/graft/security/advisories/new
+    about: Report it privately. Never open a public issue for a vulnerability (see SECURITY.md).
+  - name: Documentation
+    url: https://github.com/Octophyn/graft/tree/master/DevDocs
+    about: Guides, concepts and the reference. Check them before asking how something works.

@@ -23,8 +23,7 @@
 # Why it pushes as it goes: `go mod tidy` for a module fetches the sibling
 # modules it requires at those versions, so a sibling's tag must already be on
 # the remote. Hence one module at a time, in dependency order, each tag pushed
-# before the next module is tidied. The repository may be private: the script
-# adds the module path to GOPRIVATE for its own run, and git needs credentials.
+# before the next module is tidied.
 #
 # Not published: bench/, e2e/ and integration/ (they stay on `replace` and are never tagged).
 set -euo pipefail
@@ -185,11 +184,6 @@ fi
 if (( APPLY )); then
   [[ -z "$(git status --porcelain)" ]] || { echo "error: the working tree is not clean; commit or stash first" >&2; exit 1; }
   (( PUSH )) || echo "note: without --push, tidying a module whose sibling was released in this run fails (it needs the tag on the remote)"
-  # The repository may be private: fetch Graft's own modules directly, not through the public proxy.
-  case ",$(go env GOPRIVATE)," in
-    *",$PREFIX,"*|*",${PREFIX%/*}/*,"*) ;;
-    *) export GOPRIVATE="$(go env GOPRIVATE)${GOPRIVATE:+,}$PREFIX"; GOPRIVATE="${GOPRIVATE#,}" ;;
-  esac
 fi
 
 for d in "${ORDER[@]}"; do
