@@ -38,7 +38,7 @@ go get github.com/Octophyn/graft/db@latest         # database, migrations, trans
 go get github.com/Octophyn/graft/actuator@latest   # health, metrics, operations endpoints
 ```
 
-[Modules](../reference/modules.md) lists them all. Modules are versioned independently (`v0.2.0` for the core, `web/v0.2.0` for `web`), so `go get <module>@latest` takes the newest release of each.
+[Modules](../reference/modules.md) lists them all. Modules are versioned independently (`v0.3.0` for the core, `web/v0.3.0` for `web`), so `go get <module>@latest` takes the newest release of each.
 
 A database driver is yours to import, so you only compile the ones you use:
 

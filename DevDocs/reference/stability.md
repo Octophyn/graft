@@ -41,7 +41,7 @@ The exact exported API of the v1 modules is recorded in [`api/`](../../api/READM
 
 ## Versions and releases
 
-Modules are versioned and tagged independently, with the module's directory as the tag prefix: `v0.2.0` is the core, `web/v0.2.0` the `web` module, `messaging/kafka/v0.2.0` the Kafka driver. A release covers only the modules that changed, so versions of different modules differ; `go get github.com/Octophyn/graft/<module>@latest` takes the newest of each. Each module is built and tested on its own, as you get it, before it is tagged, and tags are never moved.
+Modules are versioned and tagged independently, with the module's directory as the tag prefix: `v0.3.0` is the core, `web/v0.3.0` the `web` module, `messaging/kafka/v0.3.0` the Kafka driver. A release covers only the modules that changed, so versions of different modules differ; `go get github.com/Octophyn/graft/<module>@latest` takes the newest of each. Each module is built and tested on its own, as you get it, before it is tagged, and tags are never moved.
 
 Every module is below `v1.0.0` today. The promise above starts when the six v1 modules are tagged `v1.0.0`; until then, read the [changelog](../../CHANGELOG.md) and use [`graft upgrade`](../guides/upgrading.md) when you move.
 

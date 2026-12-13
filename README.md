@@ -36,7 +36,7 @@ func main() {
 }
 ```
 
-> **Status: pre-1.0 (`v0.2.0`).** Graft is usable for small production
+> **Status: pre-1.0 (`v0.3.0`).** Graft is usable for small production
 > services today. The v1 API of the core modules is reviewed and frozen in the
 > repository, and every integration is tested against the real service it
 > talks to. Before `v1.0.0`: an independent security review and a 24-hour soak.
@@ -103,7 +103,7 @@ documentation website:
 ## Versions and stability
 
 Modules are versioned and tagged independently, with the directory as the tag
-prefix: `v0.2.0` is the core, `web/v0.2.0` the `web` module. Only the core,
+prefix: `v0.3.0` is the core, `web/v0.3.0` the `web` module. Only the core,
 `web`, `db`, `actuator`, `security` and `test` will carry the v1 compatibility
 promise ([Stability](DevDocs/reference/stability.md)); the other modules may
 change in a minor release. [`CHANGELOG.md`](CHANGELOG.md) records every change,

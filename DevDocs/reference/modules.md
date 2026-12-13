@@ -2,7 +2,7 @@
 
 Every Graft module, what it does, its stability and its guide.
 
-Every import path starts with `github.com/Octophyn/graft`. Each row is its own Go module, versioned and tagged on its own (`web/v0.2.0`), so you add only what you use and an application that does not use Kafka does not compile Kafka.
+Every import path starts with `github.com/Octophyn/graft`. Each row is its own Go module, versioned and tagged on its own (`web/v0.3.0`), so you add only what you use and an application that does not use Kafka does not compile Kafka.
 
 **Stability**: **v1** modules carry the [compatibility promise](stability.md); **pre-1.0** modules may change in a minor release, with every change in the changelog.
 
