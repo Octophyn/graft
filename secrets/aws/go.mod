@@ -3,7 +3,7 @@ module github.com/Octophyn/graft/secrets/aws
 go 1.27.4
 
 require (
-	github.com/Octophyn/graft v0.2.0
+	github.com/Octophyn/graft v0.3.0
 	github.com/aws/aws-sdk-go-v2 v1.49.0
 	github.com/aws/aws-sdk-go-v2/config v1.33.26
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.7
