@@ -17,8 +17,8 @@ bin:
 # The unpublished modules (bench, e2e, integration) reach every Graft module
 # through a replace to its directory, so they test the code in the tree, never a
 # released version; and their go.mod must be tidy on their own (GOWORK=off),
-# as Dependabot reads them. A release raises the Graft modules' versions:
-# rerun `GOWORK=off go mod tidy` in each of them when this fails.
+# as Dependabot reads them. scripts/release.sh tidies them after a release; if
+# this fails, run `GOWORK=off go mod tidy` in each of them.
 INTERNAL := bench e2e integration
 tidy-check:
 	@for d in $(INTERNAL); do \

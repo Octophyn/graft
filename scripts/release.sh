@@ -26,6 +26,9 @@
 # before the next module is tidied.
 #
 # Not published: bench/, e2e/ and integration/ (they stay on `replace` and are never tagged).
+# After the modules are released, the script tidies those three and, when the
+# root module was released, sets latestRelease in cmd/graft/new.go to its
+# version, in one "post-release" commit pushed with the rest.
 set -euo pipefail
 
 SEMVER='^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
@@ -177,6 +180,7 @@ done
 echo "never published: ${SKIP[*]}"
 
 if (( ! APPLY && ! EDIT_ONLY )); then
+  echo "then: tidy ${SKIP[*]}${REL[.]:+ and set latestRelease to ${REL[.]}} in a post-release commit"
   echo "dry run. Re-run with --edit-only to rewrite the go.mod files, or --apply --push to release."
   exit 0
 fi
@@ -209,5 +213,36 @@ for d in "${ORDER[@]}"; do
   fi
 done
 (( EDIT_ONLY )) && { echo "go.mod files rewritten; review with: git diff -- '*go.mod'   (undo: git checkout -- .)"; exit 0; }
+
+# Bring the rest of the workspace in step with the release, so CI stays green:
+# - bench, e2e and integration reach every Graft module through a replace, but
+#   their go.mod still names the previous versions (make tidy-check fails);
+# - a development build of the CLI pins new projects to latestRelease, which a
+#   test keeps at least at the newest root tag.
+# A failure here only warns: the tags are out, and the release commits must still be pushed.
+post_release() {
+  local d cur root_v="${REL[.]:-}" bumped=""
+  for d in "${SKIP[@]}"; do
+    (cd "$d" && GOWORK=off go mod tidy) || { echo "warning: could not tidy $d; run (cd $d && GOWORK=off go mod tidy)" >&2; return 1; }
+  done
+  if [[ "$root_v" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    cur="$(sed -n 's/^const latestRelease = "\(v[^"]*\)"$/\1/p' cmd/graft/new.go)"
+    if [[ -z "$cur" ]]; then
+      echo "warning: no 'const latestRelease = \"vX.Y.Z\"' in cmd/graft/new.go; set it to $root_v yourself" >&2
+      return 1
+    fi
+    if [[ "$cur" != "$root_v" && "$(printf '%s\n%s\n' "$cur" "$root_v" | sort -V | tail -n1)" == "$root_v" ]]; then
+      sed "s/^const latestRelease = \"$cur\"$/const latestRelease = \"$root_v\"/" cmd/graft/new.go > cmd/graft/new.go.tmp &&
+        mv cmd/graft/new.go.tmp cmd/graft/new.go && bumped="$root_v"
+    fi
+  fi
+  if [[ -n "$(git status --porcelain -- "${SKIP[@]}" cmd/graft/new.go)" ]]; then
+    git add -A -- "${SKIP[@]}" cmd/graft/new.go
+    git commit -q -m "post-release: tidy ${SKIP[*]}${bumped:+, latestRelease $bumped}"
+    echo "== post-release: tidied ${SKIP[*]}${bumped:+; latestRelease is now $bumped}"
+  fi
+}
+post_release || echo "warning: post-release step incomplete; fix it and commit before the next CI run" >&2
+
 (( PUSH )) && git push -q origin HEAD
 echo "released: $(for d in "${ORDER[@]}"; do [[ -n "${REL[$d]:-}" ]] && printf '%s ' "$(tag_of "$d" "${REL[$d]}")"; done)"
